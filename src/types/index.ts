@@ -1,0 +1,432 @@
+// ============================================================
+// Core User Types
+// ============================================================
+
+export type UserRole = 'student' | 'faculty' | 'admin' | 'placement_officer'
+
+export interface Profile {
+  id: string
+  email: string
+  name: string
+  role: UserRole
+  avatar_url?: string
+  phone?: string
+  created_at: string
+}
+
+export interface Student {
+  id: string
+  profile_id: string
+  roll_no: string
+  department_id: string
+  course_id: string
+  current_semester: number
+  section: string
+  cgpa: number
+  admission_year: number
+  profile: Profile
+  department?: Department
+  course?: Course
+}
+
+export interface Faculty {
+  id: string
+  profile_id: string
+  employee_id: string
+  department_id: string
+  designation: string
+  specialization: string
+  joining_date: string
+  profile: Profile
+  department?: Department
+}
+
+export interface Admin {
+  id: string
+  profile_id: string
+  employee_id: string
+  profile: Profile
+}
+
+export interface PlacementOfficer {
+  id: string
+  profile_id: string
+  employee_id: string
+  profile: Profile
+}
+
+// ============================================================
+// Academic Types
+// ============================================================
+
+export interface Department {
+  id: string
+  name: string
+  code: string
+  hod_id?: string
+  description?: string
+}
+
+export interface Course {
+  id: string
+  name: string
+  code: string
+  department_id: string
+  duration_years: number
+  total_semesters: number
+}
+
+export interface Subject {
+  id: string
+  name: string
+  code: string
+  department_id: string
+  course_id: string
+  semester: number
+  credits: number
+  subject_type: 'theory' | 'lab' | 'elective'
+}
+
+export interface TimetableEntry {
+  id: string
+  subject_id: string
+  faculty_id: string
+  section: string
+  day_of_week: number // 1=Monday ... 6=Saturday
+  start_time: string
+  end_time: string
+  room: string
+  subject?: Subject
+  faculty?: Faculty
+}
+
+// ============================================================
+// Attendance Types
+// ============================================================
+
+export interface AttendanceRecord {
+  id: string
+  student_id: string
+  subject_id: string
+  date: string
+  status: 'present' | 'absent' | 'late' | 'excused'
+  marked_by: string // faculty id
+  subject?: Subject
+}
+
+export interface SubjectAttendanceSummary {
+  subject_id: string
+  subject_name: string
+  subject_code: string
+  total_classes: number
+  attended: number
+  percentage: number
+  status: 'safe' | 'warning' | 'critical'
+}
+
+export interface AttendanceSummary {
+  overall_percentage: number
+  total_classes: number
+  attended: number
+  by_subject: SubjectAttendanceSummary[]
+}
+
+// ============================================================
+// Assignment Types
+// ============================================================
+
+export type AssignmentStatus = 'pending' | 'submitted' | 'late' | 'graded'
+
+export interface Assignment {
+  id: string
+  title: string
+  description: string
+  subject_id: string
+  faculty_id: string
+  section: string
+  due_date: string
+  max_marks: number
+  attachment_url?: string
+  created_at: string
+  subject?: Subject
+  faculty?: Faculty
+}
+
+export interface AssignmentSubmission {
+  id: string
+  assignment_id: string
+  student_id: string
+  submitted_at: string
+  file_url?: string
+  marks?: number
+  feedback?: string
+  status: AssignmentStatus
+  assignment?: Assignment
+}
+
+// ============================================================
+// Results Types
+// ============================================================
+
+export interface Result {
+  id: string
+  student_id: string
+  subject_id: string
+  semester: number
+  internal_marks: number
+  external_marks: number
+  total: number
+  max_total: number
+  grade: string
+  grade_point: number
+  subject?: Subject
+}
+
+export interface SemesterResult {
+  semester: number
+  sgpa: number
+  results: Result[]
+}
+
+// ============================================================
+// Announcement Types
+// ============================================================
+
+export type AnnouncementCategory =
+  | 'academic'
+  | 'examination'
+  | 'placement'
+  | 'events'
+  | 'general'
+  | 'emergency'
+export type AnnouncementPriority = 'low' | 'medium' | 'high' | 'urgent'
+
+export interface Announcement {
+  id: string
+  title: string
+  content: string
+  category: AnnouncementCategory
+  priority: AnnouncementPriority
+  department_id?: string
+  author_id: string
+  published_at: string
+  expires_at?: string
+  attachment_url?: string
+  author?: Profile
+  is_read?: boolean
+}
+
+// ============================================================
+// Events & Workshops Types
+// ============================================================
+
+export interface Event {
+  id: string
+  title: string
+  description: string
+  event_date: string
+  event_time: string
+  venue: string
+  organizer: string
+  category: string
+  registration_deadline?: string
+  capacity?: number
+  banner_url?: string
+  created_at: string
+  is_registered?: boolean
+  registrations_count?: number
+}
+
+export interface Workshop {
+  id: string
+  title: string
+  speaker: string
+  speaker_bio?: string
+  topic: string
+  workshop_date: string
+  workshop_time: string
+  duration_hours: number
+  venue: string
+  total_seats: number
+  registered_seats: number
+  registration_deadline: string
+  description: string
+  created_at: string
+  is_registered?: boolean
+}
+
+// ============================================================
+// Activities Types
+// ============================================================
+
+export type ActivityCategory =
+  | 'hackathon'
+  | 'competition'
+  | 'certification'
+  | 'workshop'
+  | 'seminar'
+  | 'sports'
+  | 'club'
+  | 'volunteering'
+  | 'project'
+  | 'other'
+
+export interface Activity {
+  id: string
+  student_id: string
+  title: string
+  category: ActivityCategory
+  description?: string
+  date: string
+  organizer?: string
+  certificate_url?: string
+  created_at: string
+}
+
+// ============================================================
+// Messaging Types
+// ============================================================
+
+export interface Conversation {
+  id: string
+  type: 'direct' | 'group'
+  name?: string
+  participants: ConversationParticipant[]
+  last_message?: Message
+  unread_count: number
+  created_at: string
+}
+
+export interface ConversationParticipant {
+  user_id: string
+  conversation_id: string
+  profile: Profile
+  joined_at: string
+}
+
+export interface Message {
+  id: string
+  conversation_id: string
+  sender_id: string
+  content: string
+  attachment_url?: string
+  created_at: string
+  read_at?: string
+  sender?: Profile
+}
+
+// ============================================================
+// Placement Types
+// ============================================================
+
+export type ApplicationStatus =
+  | 'applied'
+  | 'shortlisted'
+  | 'interview'
+  | 'selected'
+  | 'rejected'
+  | 'withdrawn'
+
+export interface Company {
+  id: string
+  name: string
+  logo_url?: string
+  industry: string
+  description?: string
+  website?: string
+}
+
+export interface Placement {
+  id: string
+  company_id: string
+  role: string
+  package_lpa: number
+  location: string
+  work_mode: 'onsite' | 'remote' | 'hybrid'
+  description: string
+  eligibility_criteria: PlacementEligibility
+  required_skills: string[]
+  application_deadline: string
+  created_at: string
+  company?: Company
+  is_applied?: boolean
+  application_status?: ApplicationStatus
+  is_eligible?: boolean
+}
+
+export interface PlacementEligibility {
+  min_cgpa: number
+  max_backlogs: number
+  departments: string[]
+  courses: string[]
+  semesters: number[]
+}
+
+export interface PlacementApplication {
+  id: string
+  placement_id: string
+  student_id: string
+  applied_at: string
+  status: ApplicationStatus
+  notes?: string
+  placement?: Placement
+}
+
+// ============================================================
+// Notification Types
+// ============================================================
+
+export type NotificationType =
+  | 'announcement'
+  | 'assignment'
+  | 'attendance_warning'
+  | 'event'
+  | 'workshop'
+  | 'placement'
+  | 'result'
+  | 'message'
+  | 'timetable_change'
+  | 'system'
+
+export interface Notification {
+  id: string
+  user_id: string
+  type: NotificationType
+  title: string
+  body: string
+  data?: Record<string, unknown>
+  read_at?: string
+  created_at: string
+}
+
+// ============================================================
+// AI Types
+// ============================================================
+
+export interface ChatMessage {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  created_at: string
+  isStreaming?: boolean
+}
+
+export interface ChatConversation {
+  id: string
+  title: string
+  messages: ChatMessage[]
+  created_at: string
+  updated_at: string
+}
+
+// ============================================================
+// Auth Context Types
+// ============================================================
+
+export interface AuthUser {
+  profile: Profile
+  student?: Student
+  faculty?: Faculty
+  admin?: Admin
+  placement_officer?: PlacementOfficer
+}

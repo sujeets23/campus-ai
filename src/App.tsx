@@ -1,6 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from '@/features/auth/AuthContext'
+import { ThemeProvider } from '@/components/common/ThemeProvider'
 import { AppRouter } from '@/routes'
+import { CenterIntroAnimation } from '@/components/common/CenterIntroAnimation'
+import { UniversalAIAssistant } from '@/features/ai/UniversalAIAssistant'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -14,9 +17,13 @@ const queryClient = new QueryClient({
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <AppRouter />
-      </AuthProvider>
+      <ThemeProvider>
+        <AuthProvider>
+          <CenterIntroAnimation />
+          <AppRouter />
+          <UniversalAIAssistant />
+        </AuthProvider>
+      </ThemeProvider>
     </QueryClientProvider>
   )
 }

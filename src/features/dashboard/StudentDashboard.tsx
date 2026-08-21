@@ -225,7 +225,7 @@ export function StudentDashboard() {
                       )} />
                       <div>
                         <p className="text-xs font-medium text-gray-900 line-clamp-2">{ann.title}</p>
-                        <p className="text-xs text-gray-400 mt-0.5">{formatDate(ann.published_at)}</p>
+                        <p className="text-xs text-gray-400 mt-0.5">{formatDate(ann.published_at || ann.created_at || new Date().toISOString())}</p>
                       </div>
                     </div>
                   </div>
@@ -243,7 +243,7 @@ export function StudentDashboard() {
                 {upcomingEvents.map((event) => (
                   <div key={event.id} className="p-2.5 rounded-lg border border-gray-100 hover:border-gray-200 transition-all">
                     <p className="text-xs font-medium text-gray-900 line-clamp-1">{event.title}</p>
-                    <p className="text-xs text-gray-500 mt-0.5">{formatDate(event.event_date)} · {event.venue}</p>
+                    <p className="text-xs text-gray-500 mt-0.5">{formatDate(event.event_date || event.start_date || new Date().toISOString())} · {event.venue}</p>
                     {event.is_registered && (
                       <span className="text-xs text-emerald-600 font-medium">✓ Registered</span>
                     )}

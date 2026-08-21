@@ -233,7 +233,7 @@ export function AnnouncementsPage() {
                             {ann.priority}
                           </span>
                         </div>
-                        <p className="text-xs text-gray-400">{formatDate(ann.published_at)}</p>
+                        <p className="text-xs text-gray-400">{formatDate(ann.published_at || ann.created_at || new Date().toISOString())}</p>
                       </div>
                       <p className="text-sm font-semibold text-gray-900 mt-2">{ann.title}</p>
                       {!isExpanded ? (

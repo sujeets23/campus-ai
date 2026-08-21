@@ -112,6 +112,7 @@ export interface AttendanceRecord {
   status: 'present' | 'absent' | 'late' | 'excused'
   marked_by: string // faculty id
   subject?: Subject
+  remarks?: string
 }
 
 export interface SubjectAttendanceSummary {
@@ -150,6 +151,7 @@ export interface Assignment {
   created_at: string
   subject?: Subject
   faculty?: Faculty
+  is_submitted?: boolean
 }
 
 export interface AssignmentSubmission {
@@ -208,12 +210,15 @@ export interface Announcement {
   category: AnnouncementCategory
   priority: AnnouncementPriority
   department_id?: string
-  author_id: string
-  published_at: string
+  author_id?: string
+  published_at?: string
+  created_at?: string
   expires_at?: string
   attachment_url?: string
   author?: Profile
   is_read?: boolean
+  is_pinned?: boolean
+  target_role?: string
 }
 
 // ============================================================
@@ -226,9 +231,12 @@ export interface Event {
   description: string
   event_date: string
   event_time: string
+  start_date?: string
+  end_date?: string
   venue: string
   organizer: string
   category: string
+  event_type?: string
   registration_deadline?: string
   capacity?: number
   banner_url?: string
@@ -241,9 +249,11 @@ export interface Workshop {
   id: string
   title: string
   speaker: string
+  instructor?: string
   speaker_bio?: string
   topic: string
   workshop_date: string
+  start_date?: string
   workshop_time: string
   duration_hours: number
   venue: string
@@ -298,10 +308,14 @@ export interface Conversation {
 }
 
 export interface ConversationParticipant {
-  user_id: string
-  conversation_id: string
+  id?: string
+  user_id?: string
+  conversation_id?: string
+  profile_id?: string
+  role?: 'member' | 'admin'
+  last_read_at?: string
+  joined_at?: string
   profile: Profile
-  joined_at: string
 }
 
 export interface Message {
@@ -309,6 +323,7 @@ export interface Message {
   conversation_id: string
   sender_id: string
   content: string
+  message_type?: 'text' | 'image' | 'file' | 'system'
   attachment_url?: string
   created_at: string
   read_at?: string
@@ -334,19 +349,24 @@ export interface Company {
   industry: string
   description?: string
   website?: string
+  tier?: string
 }
 
 export interface Placement {
   id: string
   company_id: string
   role: string
+  title?: string
   package_lpa: number
+  package_ctc?: string
   location: string
-  work_mode: 'onsite' | 'remote' | 'hybrid'
+  work_mode?: 'onsite' | 'remote' | 'hybrid'
   description: string
   eligibility_criteria: PlacementEligibility
+  eligibility_cgpa?: number
   required_skills: string[]
   application_deadline: string
+  deadline?: string
   created_at: string
   company?: Company
   is_applied?: boolean

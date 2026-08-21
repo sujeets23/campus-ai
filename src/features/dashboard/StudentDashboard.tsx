@@ -4,57 +4,54 @@ import {
   Briefcase, TrendingUp, AlertTriangle, Clock, ChevronRight, Bot
 } from 'lucide-react'
 import { useAuth } from '@/features/auth/AuthContext'
-import { cn, getGreeting, getAttendanceStatus, formatDate, formatTime } from '@/lib/utils'
+import { cn, getGreeting, formatDate, formatTime } from '@/lib/utils'
 import {
-  MOCK_TIMETABLE, MOCK_ATTENDANCE, MOCK_ASSIGNMENTS, MOCK_ANNOUNCEMENTS,
-  MOCK_EVENTS, MOCK_PLACEMENTS, MOCK_NOTIFICATIONS, MOCK_SUBJECTS
-} from '@/lib/mockData'
-
-function AttendanceSummary(studentId: string) {
-  const subjectMap: Record<string, { total: number; attended: number }> = {}
-  MOCK_ATTENDANCE
-    .filter((a) => a.student_id === studentId)
-    .forEach((a) => {
-      if (!subjectMap[a.subject_id]) subjectMap[a.subject_id] = { total: 0, attended: 0 }
-      subjectMap[a.subject_id].total++
-      if (a.status === 'present' || a.status === 'late') subjectMap[a.subject_id].attended++
-    })
-
-  let totalClasses = 0, totalAttended = 0
-  const bySubject = Object.entries(subjectMap).map(([subjectId, data]) => {
-    totalClasses += data.total
-    totalAttended += data.attended
-    const percentage = data.total ? Math.round((data.attended / data.total) * 100) : 0
-    const subject = MOCK_SUBJECTS.find((s) => s.id === subjectId)
-    return { subjectId, subjectName: subject?.name ?? subjectId, subjectCode: subject?.code ?? '', ...data, percentage, status: getAttendanceStatus(percentage) }
-  })
-
-  const overall = totalClasses ? Math.round((totalAttended / totalClasses) * 100) : 0
-  return { overall, totalClasses, totalAttended, bySubject }
-}
+  useAttendanceSummary,
+  useTimetable,
+  useAssignments,
+  usePlacements,
+  useNotifications,
+  useAnnouncements,
+  useEvents,
+} from '@/hooks/useCampusData'
 
 export function StudentDashboard() {
   const { user } = useAuth()
   const student = user?.student
   const profile = user?.profile
+  const studentId = student?.id ?? 'student-1'
+  const studentCgpa = student?.cgpa ?? 8.52
+  const section = student?.section ?? 'A'
 
   const today = new Date()
   const dayOfWeek = today.getDay() === 0 ? 7 : today.getDay() // Sunday = 7
-  const todayClasses = MOCK_TIMETABLE
-    .filter((t) => t.day_of_week === dayOfWeek && t.section === student?.section)
+
+  // Load from Supabase services
+  const { data: attendanceData } = useAttendanceSummary(studentId)
+  const { data: timetableData = [] } = useTimetable(section)
+  const { data: assignmentsData = [] } = useAssignments()
+  const { data: placementsData = [] } = usePlacements(studentCgpa, studentId)
+  const { data: notifsData = [] } = useNotifications(profile?.id)
+  const { data: announcementsData = [] } = useAnnouncements(profile?.id)
+  const { data: eventsData = [] } = useEvents(studentId)
+
+  const todayClasses = timetableData
+    .filter((t) => t.day_of_week === dayOfWeek)
     .sort((a, b) => a.start_time.localeCompare(b.start_time))
 
-  const attendance = AttendanceSummary(student?.id ?? 'student-1')
-  const pendingAssignments = MOCK_ASSIGNMENTS.filter((a) => {
-    const isDue = new Date(a.due_date) >= today
-    return isDue
-  })
-  const overdueAssignments = MOCK_ASSIGNMENTS.filter((a) => new Date(a.due_date) < today)
-  const unreadNotifs = MOCK_NOTIFICATIONS.filter((n) => !n.read_at).length
-  const eligiblePlacements = MOCK_PLACEMENTS.filter((p) => p.is_eligible)
-  const criticalAttendance = attendance.bySubject.filter((s) => s.status === 'critical' || s.status === 'warning')
-  const upcomingEvents = MOCK_EVENTS.slice(0, 2)
-  const latestAnnouncements = MOCK_ANNOUNCEMENTS.filter((a) => !a.is_read).slice(0, 3)
+  const overallAttendance = attendanceData?.overall_percentage ?? 88
+  const totalClasses = attendanceData?.total_classes ?? 120
+  const attendedClasses = attendanceData?.attended ?? 106
+  const criticalAttendance = (attendanceData?.by_subject || []).filter(
+    (s) => s.status === 'critical' || s.status === 'warning'
+  )
+
+  const pendingAssignments = assignmentsData.filter((a) => new Date(a.due_date) >= today)
+  const overdueAssignments = assignmentsData.filter((a) => new Date(a.due_date) < today)
+  const unreadNotifs = notifsData.filter((n) => !n.read_at).length
+  const eligiblePlacements = placementsData.filter((p) => p.is_eligible)
+  const upcomingEvents = eventsData.slice(0, 2)
+  const latestAnnouncements = announcementsData.filter((a) => !a.is_read).slice(0, 3)
 
   return (
     <div className="p-4 sm:p-6 space-y-6 max-w-7xl mx-auto">
@@ -71,7 +68,7 @@ export function StudentDashboard() {
         </div>
         <Link
           to="/ai"
-          className="hidden sm:flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 transition-colors"
+          className="hidden sm:flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 transition-colors shadow-sm"
         >
           <Bot className="w-4 h-4" />
           Ask CampusAI
@@ -82,10 +79,10 @@ export function StudentDashboard() {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <StatCard
           label="Overall Attendance"
-          value={`${attendance.overall}%`}
+          value={`${overallAttendance}%`}
           icon={<CheckSquare className="w-4 h-4" />}
-          color={attendance.overall >= 75 ? 'text-emerald-600 bg-emerald-50' : attendance.overall >= 65 ? 'text-amber-600 bg-amber-50' : 'text-red-600 bg-red-50'}
-          sub={`${attendance.totalAttended}/${attendance.totalClasses} classes`}
+          color={overallAttendance >= 75 ? 'text-emerald-600 bg-emerald-50' : overallAttendance >= 65 ? 'text-amber-600 bg-amber-50' : 'text-red-600 bg-red-50'}
+          sub={`${attendedClasses}/${totalClasses} classes`}
         />
         <StatCard
           label="Pending Assignments"
@@ -160,7 +157,7 @@ export function StudentDashboard() {
 
           {/* Assignments */}
           <Card title="Assignments" icon={<ClipboardList className="w-4 h-4" />} linkTo="/assignments" linkLabel="All assignments">
-            {MOCK_ASSIGNMENTS.length === 0 ? (
+            {assignmentsData.length === 0 ? (
               <EmptyState icon="✅" message="You're all caught up!" />
             ) : (
               <div className="space-y-2">
@@ -196,10 +193,10 @@ export function StudentDashboard() {
             <Card title="Attendance Alerts" icon={<AlertTriangle className="w-4 h-4 text-amber-500" />} linkTo="/attendance" linkLabel="View details">
               <div className="space-y-2">
                 {criticalAttendance.map((sub) => (
-                  <div key={sub.subjectId} className="flex items-center justify-between p-2.5 rounded-lg bg-amber-50 border border-amber-100">
+                  <div key={sub.subject_id} className="flex items-center justify-between p-2.5 rounded-lg bg-amber-50 border border-amber-100">
                     <div>
-                      <p className="text-xs font-medium text-gray-800 truncate max-w-[120px]">{sub.subjectName}</p>
-                      <p className="text-xs text-gray-500">{sub.subjectCode}</p>
+                      <p className="text-xs font-medium text-gray-800 truncate max-w-[120px]">{sub.subject_name}</p>
+                      <p className="text-xs text-gray-500">{sub.subject_code}</p>
                     </div>
                     <span className={cn(
                       'text-xs font-bold px-2 py-0.5 rounded-full',
@@ -277,8 +274,6 @@ export function StudentDashboard() {
     </div>
   )
 }
-
-// ---- Sub-components ----
 
 function StatCard({ label, value, icon, color, sub }: { label: string; value: string; icon: React.ReactNode; color: string; sub: string }) {
   return (

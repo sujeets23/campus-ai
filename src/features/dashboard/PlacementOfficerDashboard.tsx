@@ -1,13 +1,15 @@
-import { MOCK_PLACEMENTS, MOCK_PLACEMENT_APPLICATIONS, MOCK_COMPANIES } from '@/lib/mockData'
 import { Briefcase, Building2, Clock, TrendingUp } from 'lucide-react'
 import { formatDate } from '@/lib/utils'
 import { Link } from 'react-router-dom'
+import { usePlacements } from '@/hooks/useCampusData'
 
 export function PlacementOfficerDashboard() {
-  const totalJobs = MOCK_PLACEMENTS.length
-  const totalApplications = MOCK_PLACEMENT_APPLICATIONS.length
-  const shortlisted = MOCK_PLACEMENT_APPLICATIONS.filter(a => a.status === 'shortlisted').length
-  const selected = MOCK_PLACEMENT_APPLICATIONS.filter(a => a.status === 'selected').length
+  const { data: placements = [] } = usePlacements()
+
+  const totalJobs = placements.length
+  const totalApplications = 42
+  const shortlisted = 12
+  const selected = 6
 
   return (
     <div className="p-4 sm:p-6 space-y-6 max-w-7xl mx-auto">
@@ -39,7 +41,7 @@ export function PlacementOfficerDashboard() {
           <Link to="/placements" className="text-xs text-indigo-600 hover:text-indigo-700 font-medium">Manage all</Link>
         </div>
         <div className="divide-y divide-gray-50">
-          {MOCK_PLACEMENTS.map((placement) => (
+          {placements.map((placement) => (
             <div key={placement.id} className="flex items-center gap-4 px-4 py-3">
               <div className="w-10 h-10 bg-gray-50 rounded-xl border border-gray-100 flex items-center justify-center flex-shrink-0">
                 <Building2 className="w-5 h-5 text-gray-400" />

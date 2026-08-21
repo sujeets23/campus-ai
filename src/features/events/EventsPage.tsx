@@ -1,33 +1,33 @@
 import { useState } from 'react'
-import { MOCK_EVENTS } from '@/lib/mockData'
+import { useAuth } from '@/features/auth/AuthContext'
 import { formatDate, formatTime } from '@/lib/utils'
-import { Calendar, MapPin, Users, CheckCircle2, Search, Tag, Sparkles } from 'lucide-react'
+import { Calendar, MapPin, Users, CheckCircle2, Search, Sparkles } from 'lucide-react'
+import { useEvents, useRegisterEvent, useCancelEventRegistration } from '@/hooks/useCampusData'
 
 export function EventsPage() {
-  const [events, setEvents] = useState(MOCK_EVENTS)
+  const { user } = useAuth()
+  const studentId = user?.student?.id ?? 'student-1'
+
+  const { data: events = [] } = useEvents(studentId)
+  const registerMutation = useRegisterEvent()
+  const cancelMutation = useCancelEventRegistration()
+
   const [search, setSearch] = useState('')
   const [selectedCategory, setSelectedCategory] = useState<string>('all')
 
-  const categories = ['all', ...Array.from(new Set(MOCK_EVENTS.map(e => e.category)))]
+  const categories = ['all', ...Array.from(new Set(events.map((e) => e.category)))]
 
-  const toggleRegister = (id: string) => {
-    setEvents(prev =>
-      prev.map(event => {
-        if (event.id === id) {
-          const isRegistered = !event.is_registered
-          return {
-            ...event,
-            is_registered: isRegistered,
-            registrations_count: (event.registrations_count || 0) + (isRegistered ? 1 : -1)
-          }
-        }
-        return event
-      })
-    )
+  const toggleRegister = async (id: string, isRegistered?: boolean) => {
+    if (isRegistered) {
+      await cancelMutation.mutateAsync({ eventId: id, studentId })
+    } else {
+      await registerMutation.mutateAsync({ eventId: id, studentId })
+    }
   }
 
-  const filteredEvents = events.filter(e => {
-    const matchesSearch = e.title.toLowerCase().includes(search.toLowerCase()) ||
+  const filteredEvents = events.filter((e) => {
+    const matchesSearch =
+      e.title.toLowerCase().includes(search.toLowerCase()) ||
       e.description.toLowerCase().includes(search.toLowerCase()) ||
       e.venue.toLowerCase().includes(search.toLowerCase())
     const matchesCategory = selectedCategory === 'all' || e.category.toLowerCase() === selectedCategory.toLowerCase()
@@ -53,14 +53,14 @@ export function EventsPage() {
           <input
             type="text"
             value={search}
-            onChange={e => setSearch(e.target.value)}
+            onChange={(e) => setSearch(e.target.value)}
             placeholder="Search events, organizers, venues..."
             className="w-full pl-9 pr-4 py-2.5 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
           />
         </div>
 
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          {categories.map(cat => (
+          {categories.map((cat) => (
             <button
               key={cat}
               onClick={() => setSelectedCategory(cat)}
@@ -85,7 +85,7 @@ export function EventsPage() {
         </div>
       ) : (
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredEvents.map(event => {
+          {filteredEvents.map((event) => {
             const isReg = event.is_registered
             return (
               <div
@@ -135,7 +135,7 @@ export function EventsPage() {
                       </span>
                       <span className="flex items-center gap-1 text-gray-500">
                         <Users className="w-3.5 h-3.5" />
-                        {event.registrations_count} / {event.capacity} registered
+                        {event.registrations_count ?? 0} / {event.capacity} registered
                       </span>
                     </div>
 
@@ -148,14 +148,16 @@ export function EventsPage() {
 
                   {/* Register Button */}
                   <button
-                    onClick={() => toggleRegister(event.id)}
+                    onClick={() => toggleRegister(event.id, isReg)}
                     className={`w-full py-2.5 px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
                       isReg
                         ? 'bg-red-50 text-red-600 hover:bg-red-100 border border-red-200'
                         : 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm'
                     }`}
                   >
-                    {isReg ? 'Cancel Registration' : (
+                    {isReg ? (
+                      'Cancel Registration'
+                    ) : (
                       <>
                         <Sparkles className="w-3.5 h-3.5" />
                         Register Now

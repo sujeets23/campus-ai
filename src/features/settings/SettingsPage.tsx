@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Settings, Moon, Sun, Bell, Shield, Key, Eye, EyeOff } from 'lucide-react'
+import { Settings, Moon, Sun, Bell, Key } from 'lucide-react'
 
 export function SettingsPage() {
   const [darkMode, setDarkMode] = useState(false)

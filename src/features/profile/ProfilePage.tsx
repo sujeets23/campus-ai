@@ -1,6 +1,6 @@
 import { useAuth } from '@/features/auth/AuthContext'
 import { getInitials } from '@/lib/utils'
-import { User, Mail, Phone, GraduationCap, Building2, Calendar, ShieldCheck } from 'lucide-react'
+import { Mail, Phone, GraduationCap, Building2, ShieldCheck } from 'lucide-react'
 
 export function ProfilePage() {
   const { user } = useAuth()

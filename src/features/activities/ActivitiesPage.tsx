@@ -1,11 +1,17 @@
 import { useState } from 'react'
-import { MOCK_ACTIVITIES } from '@/lib/mockData'
+import { useAuth } from '@/features/auth/AuthContext'
 import { formatDate } from '@/lib/utils'
-import { Activity as ActivityIcon, Award, Plus, Upload, CheckCircle2, ShieldCheck, Trophy, Sparkles } from 'lucide-react'
-import type { ActivityCategory, Activity } from '@/types'
+import { Award, Plus, Upload, CheckCircle2, ShieldCheck, Trophy, Sparkles } from 'lucide-react'
+import { useActivities, useAddActivity } from '@/hooks/useCampusData'
+import type { ActivityCategory } from '@/types'
 
 export function ActivitiesPage() {
-  const [activities, setActivities] = useState<Activity[]>(MOCK_ACTIVITIES)
+  const { user } = useAuth()
+  const studentId = user?.student?.id ?? 'student-1'
+
+  const { data: activities = [] } = useActivities(studentId)
+  const addActivityMutation = useAddActivity()
+
   const [showModal, setShowModal] = useState(false)
   const [title, setTitle] = useState('')
   const [category, setCategory] = useState<ActivityCategory>('hackathon')
@@ -13,23 +19,22 @@ export function ActivitiesPage() {
   const [date, setDate] = useState(new Date().toISOString().split('T')[0])
   const [description, setDescription] = useState('')
 
-  const handleAdd = (e: React.FormEvent) => {
+  const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!title) return
 
-    const newAct: Activity = {
-      id: `act-${Date.now()}`,
-      student_id: 'student-1',
-      title,
-      category,
-      organizer,
-      date,
-      description,
-      certificate_url: 'https://images.unsplash.com/photo-1589330694653-ded6df03f754?auto=format&fit=crop&q=80&w=400',
-      created_at: new Date().toISOString()
-    }
+    await addActivityMutation.mutateAsync({
+      studentId,
+      activity: {
+        title,
+        category,
+        organizer,
+        date,
+        description,
+        certificateUrl: 'https://images.unsplash.com/photo-1589330694653-ded6df03f754?auto=format&fit=crop&q=80&w=400',
+      },
+    })
 
-    setActivities([newAct, ...activities])
     setShowModal(false)
     setTitle('')
     setOrganizer('')
@@ -91,7 +96,7 @@ export function ActivitiesPage() {
 
       {/* Activities Grid */}
       <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {activities.map(act => (
+        {activities.map((act) => (
           <div
             key={act.id}
             className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm hover:shadow-md transition-all flex flex-col justify-between"

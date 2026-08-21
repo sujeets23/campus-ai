@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { CalendarDays, Clock, MapPin, User } from 'lucide-react'
-import { MOCK_TIMETABLE } from '@/lib/mockData'
 import { useAuth } from '@/features/auth/AuthContext'
 import { cn, formatTime } from '@/lib/utils'
+import { useTimetable, useFacultyTimetable } from '@/hooks/useCampusData'
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -11,20 +11,23 @@ export function TimetablePage() {
   const { user } = useAuth()
   const student = user?.student
   const faculty = user?.faculty
+  const section = student?.section ?? 'A'
+  const facultyId = faculty?.id
+
   const [activeDay, setActiveDay] = useState(() => {
     const day = new Date().getDay()
     return day === 0 ? 0 : day - 1 // Monday = 0
   })
 
-  const section = student?.section ?? 'A'
-  const facultyId = faculty?.id
+  const { data: studentTimetable = [] } = useTimetable(section)
+  const { data: facultyTimetable = [] } = useFacultyTimetable(facultyId || '')
+
+  const rawTimetable = facultyId ? facultyTimetable : studentTimetable
 
   const getClassesForDay = (dayIndex: number) => {
-    return MOCK_TIMETABLE.filter((t) => {
-      const matchDay = t.day_of_week === dayIndex + 1
-      if (facultyId) return matchDay && t.faculty_id === facultyId
-      return matchDay && t.section === section
-    }).sort((a, b) => a.start_time.localeCompare(b.start_time))
+    return rawTimetable
+      .filter((t) => t.day_of_week === dayIndex + 1)
+      .sort((a, b) => a.start_time.localeCompare(b.start_time))
   }
 
   const todayClasses = getClassesForDay(activeDay)
@@ -138,7 +141,7 @@ export function TimetablePage() {
                     <div className="mt-2 flex flex-wrap gap-3 text-xs opacity-80">
                       <span className="flex items-center gap-1">
                         <User className="w-3 h-3" />
-                        {cls.faculty?.profile.name}
+                        {cls.faculty?.profile?.name || 'Faculty'}
                       </span>
                       <span className="flex items-center gap-1">
                         <MapPin className="w-3 h-3" />

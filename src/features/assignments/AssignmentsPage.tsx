@@ -1,17 +1,11 @@
 import { useState } from 'react'
-import { MOCK_ASSIGNMENTS, MOCK_SUBMISSIONS } from '@/lib/mockData'
 import { useAuth } from '@/features/auth/AuthContext'
 import { cn, formatDate } from '@/lib/utils'
 import { ClipboardList, Clock, CheckCircle, AlertCircle, Upload, ExternalLink } from 'lucide-react'
+import { useAssignments, useSubmissions, useSubmitAssignment } from '@/hooks/useCampusData'
+import type { Assignment, AssignmentSubmission } from '@/types'
 
 type Tab = 'pending' | 'submitted' | 'graded'
-
-const STATUS_CONFIG = {
-  pending: { label: 'Pending', bg: 'bg-gray-100', text: 'text-gray-700', dot: 'bg-gray-400' },
-  submitted: { label: 'Submitted', bg: 'bg-blue-50', text: 'text-blue-700', dot: 'bg-blue-500' },
-  late: { label: 'Late', bg: 'bg-amber-50', text: 'text-amber-700', dot: 'bg-amber-500' },
-  graded: { label: 'Graded', bg: 'bg-emerald-50', text: 'text-emerald-700', dot: 'bg-emerald-500' },
-}
 
 export function AssignmentsPage() {
   const { user } = useAuth()
@@ -19,13 +13,17 @@ export function AssignmentsPage() {
   const [activeTab, setActiveTab] = useState<Tab>('pending')
   const [submittingId, setSubmittingId] = useState<string | null>(null)
 
-  const today = new Date()
-  const submittedAssignmentIds = new Set(MOCK_SUBMISSIONS.filter(s => s.student_id === studentId).map(s => s.assignment_id))
+  const { data: assignments = [] } = useAssignments()
+  const { data: submissions = [] } = useSubmissions(studentId)
+  const submitMutation = useSubmitAssignment()
 
-  const pending = MOCK_ASSIGNMENTS.filter(a => !submittedAssignmentIds.has(a.id) && new Date(a.due_date) >= today)
-  const overdue = MOCK_ASSIGNMENTS.filter(a => !submittedAssignmentIds.has(a.id) && new Date(a.due_date) < today)
-  const submitted = MOCK_SUBMISSIONS.filter(s => s.student_id === studentId && s.status !== 'graded')
-  const graded = MOCK_SUBMISSIONS.filter(s => s.student_id === studentId && s.status === 'graded')
+  const today = new Date()
+  const submittedAssignmentIds = new Set(submissions.map((s) => s.assignment_id))
+
+  const pending = assignments.filter((a) => !submittedAssignmentIds.has(a.id) && new Date(a.due_date) >= today)
+  const overdue = assignments.filter((a) => !submittedAssignmentIds.has(a.id) && new Date(a.due_date) < today)
+  const submitted = submissions.filter((s) => s.status !== 'graded')
+  const graded = submissions.filter((s) => s.status === 'graded')
 
   const tabs: { key: Tab; label: string; count: number }[] = [
     { key: 'pending', label: 'Pending', count: pending.length + overdue.length },
@@ -33,9 +31,14 @@ export function AssignmentsPage() {
     { key: 'graded', label: 'Graded', count: graded.length },
   ]
 
-  const handleSubmit = (assignId: string) => {
+  const handleSubmit = async (assignId: string) => {
     setSubmittingId(assignId)
-    setTimeout(() => setSubmittingId(null), 1500)
+    await submitMutation.mutateAsync({
+      assignmentId: assignId,
+      studentId,
+      fileUrl: `https://storage.collegeai.edu/submissions/${assignId}-submission.pdf`,
+    })
+    setSubmittingId(null)
   }
 
   return (
@@ -134,7 +137,7 @@ export function AssignmentsPage() {
 }
 
 function AssignmentCard({ assign, isOverdue, submittingId, onSubmit }: {
-  assign: typeof MOCK_ASSIGNMENTS[0]
+  assign: Assignment
   isOverdue?: boolean
   submittingId: string | null
   onSubmit: (id: string) => void
@@ -155,7 +158,7 @@ function AssignmentCard({ assign, isOverdue, submittingId, onSubmit }: {
               <span className="text-xs px-2 py-0.5 rounded-full bg-amber-50 text-amber-600 font-medium flex-shrink-0">{daysLeft}d left</span>
             ) : null}
           </div>
-          <p className="text-xs text-gray-500 mt-0.5">{assign.subject?.name} · {assign.faculty?.profile.name}</p>
+          <p className="text-xs text-gray-500 mt-0.5">{assign.subject?.name} · {assign.faculty?.profile?.name || 'Faculty'}</p>
         </div>
         <div className="text-right flex-shrink-0">
           <p className="text-xs font-medium text-gray-700">{assign.max_marks} marks</p>
@@ -189,17 +192,17 @@ function AssignmentCard({ assign, isOverdue, submittingId, onSubmit }: {
   )
 }
 
-function SubmissionCard({ submission, showGrade }: { submission: typeof MOCK_SUBMISSIONS[0]; showGrade?: boolean }) {
+function SubmissionCard({ submission, showGrade }: { submission: AssignmentSubmission; showGrade?: boolean }) {
   return (
     <div className="bg-white rounded-xl border border-gray-100 p-4 space-y-3">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <p className="font-semibold text-gray-900 text-sm">{submission.assignment?.title}</p>
+          <p className="font-semibold text-gray-900 text-sm">{submission.assignment?.title || 'Assignment Submission'}</p>
           <p className="text-xs text-gray-500 mt-0.5">{submission.assignment?.subject?.name}</p>
         </div>
         {showGrade && submission.marks != null && (
           <div className="text-right flex-shrink-0">
-            <p className="text-xl font-bold text-gray-900">{submission.marks}<span className="text-sm font-normal text-gray-400">/{submission.assignment?.max_marks}</span></p>
+            <p className="text-xl font-bold text-gray-900">{submission.marks}<span className="text-sm font-normal text-gray-400">/{submission.assignment?.max_marks || 100}</span></p>
             <div className="flex items-center gap-1 justify-end mt-0.5">
               <CheckCircle className="w-3 h-3 text-emerald-500" />
               <span className="text-xs text-emerald-600 font-medium">Graded</span>

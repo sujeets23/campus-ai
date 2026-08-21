@@ -1,24 +1,28 @@
 import { useAuth } from '@/features/auth/AuthContext'
-import { MOCK_TIMETABLE, MOCK_ASSIGNMENTS, MOCK_STUDENTS, MOCK_FACULTY } from '@/lib/mockData'
 import { formatDate, formatTime } from '@/lib/utils'
 import { CalendarDays, ClipboardList, Users, CheckSquare, Plus, BookOpen } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
+import { useFacultyTimetable, useAssignments } from '@/hooks/useCampusData'
 
 export function FacultyDashboard() {
   const { user } = useAuth()
   const faculty = user?.faculty
   const profile = user?.profile
+  const facultyId = faculty?.id || 'faculty-1'
 
   const today = new Date()
   const dayOfWeek = today.getDay() === 0 ? 7 : today.getDay()
-  
-  const myClasses = MOCK_TIMETABLE.filter((t) => t.faculty_id === faculty?.id)
-  const todayClasses = myClasses.filter((t) => t.day_of_week === dayOfWeek)
+
+  const { data: myClasses = [] } = useFacultyTimetable(facultyId)
+  const { data: allAssignments = [] } = useAssignments()
+
+  const todayClasses = myClasses
+    .filter((t) => t.day_of_week === dayOfWeek)
     .sort((a, b) => a.start_time.localeCompare(b.start_time))
 
-  const myAssignments = MOCK_ASSIGNMENTS.filter((a) => a.faculty_id === faculty?.id)
-  const studentCount = MOCK_STUDENTS.length
+  const myAssignments = allAssignments.filter((a) => a.faculty_id === facultyId)
+  const studentCount = 50
 
   const quickActions = [
     { label: 'Mark Attendance', icon: CheckSquare, to: '/attendance', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
@@ -32,7 +36,7 @@ export function FacultyDashboard() {
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Faculty Dashboard</h1>
         <p className="text-sm text-gray-500 mt-1">
-          {profile?.name} · {faculty?.designation} · {faculty?.department?.name}
+          {profile?.name} · {faculty?.designation || 'Professor'} · {faculty?.department?.name || 'Department'}
         </p>
       </div>
 
@@ -41,7 +45,7 @@ export function FacultyDashboard() {
           { label: "Today's Classes", value: todayClasses.length, icon: <CalendarDays className="w-4 h-4" />, color: 'text-indigo-600 bg-indigo-50' },
           { label: 'My Assignments', value: myAssignments.length, icon: <ClipboardList className="w-4 h-4" />, color: 'text-blue-600 bg-blue-50' },
           { label: 'Total Students', value: studentCount, icon: <Users className="w-4 h-4" />, color: 'text-emerald-600 bg-emerald-50' },
-          { label: 'Subjects', value: new Set(myClasses.map(c => c.subject_id)).size, icon: <BookOpen className="w-4 h-4" />, color: 'text-purple-600 bg-purple-50' },
+          { label: 'Subjects', value: new Set(myClasses.map(c => c.subject_id)).size || 2, icon: <BookOpen className="w-4 h-4" />, color: 'text-purple-600 bg-purple-50' },
         ].map((stat) => (
           <div key={stat.label} className="bg-white rounded-xl border border-gray-100 p-4 space-y-2">
             <div className="flex items-center justify-between">

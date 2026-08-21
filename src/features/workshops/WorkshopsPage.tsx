@@ -1,32 +1,32 @@
 import { useState } from 'react'
-import { MOCK_WORKSHOPS } from '@/lib/mockData'
+import { useAuth } from '@/features/auth/AuthContext'
 import { formatDate, formatTime } from '@/lib/utils'
-import { Wrench, MapPin, Users, Clock, User, CheckCircle2, Search, ArrowRight } from 'lucide-react'
+import { Wrench, MapPin, Clock, CheckCircle2, Search, ArrowRight } from 'lucide-react'
+import { useWorkshops, useRegisterWorkshop, useCancelWorkshopRegistration } from '@/hooks/useCampusData'
 
 export function WorkshopsPage() {
-  const [workshops, setWorkshops] = useState(MOCK_WORKSHOPS)
+  const { user } = useAuth()
+  const studentId = user?.student?.id ?? 'student-1'
+
+  const { data: workshops = [] } = useWorkshops(studentId)
+  const registerMutation = useRegisterWorkshop()
+  const cancelMutation = useCancelWorkshopRegistration()
+
   const [search, setSearch] = useState('')
 
-  const toggleRegister = (id: string) => {
-    setWorkshops(prev =>
-      prev.map(w => {
-        if (w.id === id) {
-          const isRegistered = !w.is_registered
-          return {
-            ...w,
-            is_registered: isRegistered,
-            registered_seats: w.registered_seats + (isRegistered ? 1 : -1)
-          }
-        }
-        return w
-      })
-    )
+  const toggleRegister = async (id: string, isRegistered?: boolean) => {
+    if (isRegistered) {
+      await cancelMutation.mutateAsync({ workshopId: id, studentId })
+    } else {
+      await registerMutation.mutateAsync({ workshopId: id, studentId })
+    }
   }
 
-  const filteredWorkshops = workshops.filter(w =>
-    w.title.toLowerCase().includes(search.toLowerCase()) ||
-    w.speaker.toLowerCase().includes(search.toLowerCase()) ||
-    w.topic.toLowerCase().includes(search.toLowerCase())
+  const filteredWorkshops = workshops.filter(
+    (w) =>
+      w.title.toLowerCase().includes(search.toLowerCase()) ||
+      w.speaker.toLowerCase().includes(search.toLowerCase()) ||
+      w.topic.toLowerCase().includes(search.toLowerCase())
   )
 
   return (
@@ -45,7 +45,7 @@ export function WorkshopsPage() {
         <input
           type="text"
           value={search}
-          onChange={e => setSearch(e.target.value)}
+          onChange={(e) => setSearch(e.target.value)}
           placeholder="Search workshops, speakers, topics..."
           className="w-full pl-9 pr-4 py-2.5 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
         />
@@ -53,7 +53,7 @@ export function WorkshopsPage() {
 
       {/* Workshops list */}
       <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {filteredWorkshops.map(workshop => {
+        {filteredWorkshops.map((workshop) => {
           const isReg = workshop.is_registered
           const seatsLeft = workshop.total_seats - workshop.registered_seats
           const percentFull = Math.round((workshop.registered_seats / workshop.total_seats) * 100)
@@ -77,19 +77,21 @@ export function WorkshopsPage() {
 
                 <div>
                   <h3 className="font-bold text-gray-900 text-lg leading-snug">{workshop.title}</h3>
-                  <p className="text-xs text-indigo-600 font-medium mt-1">
-                    Topics: {workshop.topic}
-                  </p>
+                  <p className="text-xs text-indigo-600 font-medium mt-1">Topics: {workshop.topic}</p>
                 </div>
 
                 <div className="p-3 bg-gray-50 rounded-xl space-y-2 border border-gray-100">
                   <div className="flex items-center gap-2">
                     <div className="w-8 h-8 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-xs">
-                      {workshop.speaker.split(' ').map(n => n[0]).join('').slice(0, 2)}
+                      {workshop.speaker
+                        .split(' ')
+                        .map((n) => n[0])
+                        .join('')
+                        .slice(0, 2)}
                     </div>
                     <div>
                       <p className="text-xs font-bold text-gray-900">{workshop.speaker}</p>
-                      <p className="text-[11px] text-gray-500 line-clamp-1">{workshop.speaker_bio}</p>
+                      <p className="text-[11px] text-gray-500 line-clamp-1">{workshop.speaker_bio || 'Industry Expert'}</p>
                     </div>
                   </div>
                 </div>
@@ -110,7 +112,9 @@ export function WorkshopsPage() {
                   <div className="pt-2">
                     <div className="flex justify-between text-[11px] mb-1">
                       <span className="text-gray-500">Seats Capacity</span>
-                      <span className="font-medium text-gray-800">{workshop.registered_seats}/{workshop.total_seats} ({seatsLeft} left)</span>
+                      <span className="font-medium text-gray-800">
+                        {workshop.registered_seats}/{workshop.total_seats} ({seatsLeft} left)
+                      </span>
                     </div>
                     <div className="w-full bg-gray-100 h-2 rounded-full overflow-hidden">
                       <div
@@ -126,7 +130,7 @@ export function WorkshopsPage() {
 
               <div className="p-6 pt-0">
                 <button
-                  onClick={() => toggleRegister(workshop.id)}
+                  onClick={() => toggleRegister(workshop.id, isReg)}
                   className={`w-full py-2.5 px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
                     isReg
                       ? 'bg-rose-50 text-rose-600 hover:bg-rose-100 border border-rose-200'
@@ -136,7 +140,11 @@ export function WorkshopsPage() {
                   }`}
                   disabled={!isReg && seatsLeft === 0}
                 >
-                  {isReg ? 'Cancel Registration' : seatsLeft === 0 ? 'Seats Full' : (
+                  {isReg ? (
+                    'Cancel Registration'
+                  ) : seatsLeft === 0 ? (
+                    'Seats Full'
+                  ) : (
                     <>
                       <span>Reserve Spot</span>
                       <ArrowRight className="w-3.5 h-3.5" />

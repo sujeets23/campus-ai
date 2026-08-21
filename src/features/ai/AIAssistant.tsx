@@ -2,11 +2,11 @@ import { useState, useRef, useEffect } from 'react'
 import { useAuth } from '@/features/auth/AuthContext'
 import { executeCampusAITool } from './aiTools'
 import {
-  Bot, Send, Sparkles, Copy, Check, RotateCcw, Trash2,
-  CalendarDays, CheckSquare, ClipboardList, Briefcase, Award, ArrowRight,
-  MessageSquare, User, Key
+  Bot, Send, Sparkles, Copy, Check, Trash2,
+  CalendarDays, CheckSquare, ClipboardList, Briefcase, Award,
+  User, Key
 } from 'lucide-react'
-import type { ChatMessage, ChatConversation } from '@/types'
+import type { ChatMessage } from '@/types'
 
 const SUGGESTED_PROMPTS = [
   { icon: CalendarDays, text: "What's my next class?", label: "Next Class" },
@@ -79,7 +79,7 @@ export function AIAssistant() {
     // Simulate AI thinking and tool execution
     setTimeout(async () => {
       // 1. Tool execution against real authenticated user database
-      const toolResult = executeCampusAITool(textToSend, user)
+      const toolResult = await executeCampusAITool(textToSend, user)
 
       let replyContent = ''
       if (toolResult) {

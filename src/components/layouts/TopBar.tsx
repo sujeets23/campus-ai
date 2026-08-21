@@ -3,7 +3,7 @@ import { Search, Bell, GraduationCap, LogOut, User, Settings, X } from 'lucide-r
 import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '@/features/auth/AuthContext'
 import { cn, getInitials, formatDateTime } from '@/lib/utils'
-import { MOCK_NOTIFICATIONS, MOCK_ANNOUNCEMENTS, MOCK_ASSIGNMENTS, MOCK_EVENTS } from '@/lib/mockData'
+import { useNotifications, useAnnouncements, useAssignments, useEvents } from '@/hooks/useCampusData'
 
 export function TopBar() {
   const { user, role, logout } = useAuth()
@@ -15,7 +15,12 @@ export function TopBar() {
   const profileRef = useRef<HTMLDivElement>(null)
   const notifRef = useRef<HTMLDivElement>(null)
 
-  const userNotifications = MOCK_NOTIFICATIONS.filter((n) => !n.read_at)
+  const { data: notifications = [] } = useNotifications(user?.profile?.id)
+  const { data: announcements = [] } = useAnnouncements(user?.profile?.id)
+  const { data: assignments = [] } = useAssignments()
+  const { data: events = [] } = useEvents()
+
+  const userNotifications = notifications.filter((n) => !n.read_at)
   const unreadCount = userNotifications.length
 
   // Close dropdowns on click outside
@@ -48,16 +53,16 @@ export function TopBar() {
     return () => document.removeEventListener('keydown', handleKey)
   }, [])
 
-  const handleLogout = () => {
-    logout()
+  const handleLogout = async () => {
+    await logout()
     navigate('/login', { replace: true })
   }
 
-  // Simple search results
+  // Live search results
   const searchResults = searchQuery.length > 1 ? [
-    ...MOCK_ANNOUNCEMENTS.filter(a => a.title.toLowerCase().includes(searchQuery.toLowerCase())).slice(0, 2).map(a => ({ type: 'Announcement', title: a.title, to: '/announcements' })),
-    ...MOCK_ASSIGNMENTS.filter(a => a.title.toLowerCase().includes(searchQuery.toLowerCase())).slice(0, 2).map(a => ({ type: 'Assignment', title: a.title, to: '/assignments' })),
-    ...MOCK_EVENTS.filter(e => e.title.toLowerCase().includes(searchQuery.toLowerCase())).slice(0, 2).map(e => ({ type: 'Event', title: e.title, to: '/events' })),
+    ...announcements.filter(a => a.title.toLowerCase().includes(searchQuery.toLowerCase())).slice(0, 2).map(a => ({ type: 'Announcement', title: a.title, to: '/announcements' })),
+    ...assignments.filter(a => a.title.toLowerCase().includes(searchQuery.toLowerCase())).slice(0, 2).map(a => ({ type: 'Assignment', title: a.title, to: '/assignments' })),
+    ...events.filter(e => e.title.toLowerCase().includes(searchQuery.toLowerCase())).slice(0, 2).map(e => ({ type: 'Event', title: e.title, to: '/events' })),
   ] : []
 
   const avatarBg = ['bg-indigo-100 text-indigo-700', 'bg-emerald-100 text-emerald-700', 'bg-rose-100 text-rose-700', 'bg-amber-100 text-amber-700']
@@ -111,10 +116,10 @@ export function TopBar() {
                   )}
                 </div>
                 <div className="max-h-80 overflow-y-auto custom-scrollbar">
-                  {MOCK_NOTIFICATIONS.length === 0 ? (
+                  {notifications.length === 0 ? (
                     <p className="text-center text-sm text-gray-500 py-8">No notifications</p>
                   ) : (
-                    MOCK_NOTIFICATIONS.slice(0, 6).map((notif) => (
+                    notifications.slice(0, 6).map((notif) => (
                       <div
                         key={notif.id}
                         className={cn(

@@ -1,42 +1,38 @@
 import { useState } from 'react'
-import { MOCK_PLACEMENTS, MOCK_PLACEMENT_APPLICATIONS } from '@/lib/mockData'
 import { useAuth } from '@/features/auth/AuthContext'
 import { formatDate } from '@/lib/utils'
-import { Briefcase, Building2, MapPin, CheckCircle2, XCircle, ArrowUpRight, DollarSign, Search, ShieldCheck } from 'lucide-react'
-import type { Placement } from '@/types'
+import { Briefcase, CheckCircle2, XCircle, Search } from 'lucide-react'
+import { usePlacements, useApplyPlacement, useWithdrawPlacement } from '@/hooks/useCampusData'
 
 export function PlacementsPage() {
   const { user } = useAuth()
   const student = user?.student
-  const studentCgpa = student?.cgpa || 8.4
+  const studentId = student?.id ?? 'student-1'
+  const studentCgpa = student?.cgpa ?? 8.52
 
-  const [placements, setPlacements] = useState<Placement[]>(MOCK_PLACEMENTS)
+  const { data: placements = [] } = usePlacements(studentCgpa, studentId)
+  const applyMutation = useApplyPlacement()
+  const withdrawMutation = useWithdrawPlacement()
+
   const [search, setSearch] = useState('')
   const [activeTab, setActiveTab] = useState<'all' | 'applied' | 'eligible'>('all')
 
-  const toggleApply = (placementId: string) => {
-    setPlacements(prev =>
-      prev.map(p => {
-        if (p.id === placementId) {
-          const nextApplied = !p.is_applied
-          return {
-            ...p,
-            is_applied: nextApplied,
-            application_status: nextApplied ? 'applied' : undefined
-          }
-        }
-        return p
-      })
-    )
+  const toggleApply = async (placementId: string, isApplied?: boolean) => {
+    if (isApplied) {
+      await withdrawMutation.mutateAsync({ placementId, studentId })
+    } else {
+      await applyMutation.mutateAsync({ placementId, studentId })
+    }
   }
 
-  const filteredPlacements = placements.filter(p => {
-    const matchesSearch = p.company?.name.toLowerCase().includes(search.toLowerCase()) ||
+  const filteredPlacements = placements.filter((p) => {
+    const matchesSearch =
+      p.company?.name.toLowerCase().includes(search.toLowerCase()) ||
       p.role.toLowerCase().includes(search.toLowerCase()) ||
-      p.required_skills.some(s => s.toLowerCase().includes(search.toLowerCase()))
+      p.required_skills.some((s) => s.toLowerCase().includes(search.toLowerCase()))
 
     if (activeTab === 'applied') return matchesSearch && p.is_applied
-    if (activeTab === 'eligible') return matchesSearch && (studentCgpa >= p.eligibility_criteria.min_cgpa)
+    if (activeTab === 'eligible') return matchesSearch && p.is_eligible
     return matchesSearch
   })
 
@@ -64,11 +60,11 @@ export function PlacementsPage() {
 
         <div className="flex gap-4">
           <div className="bg-white/10 backdrop-blur-md rounded-xl p-3 text-center min-w-[90px] border border-white/10">
-            <p className="text-2xl font-bold">{placements.filter(p => studentCgpa >= p.eligibility_criteria.min_cgpa).length}</p>
+            <p className="text-2xl font-bold">{placements.filter((p) => p.is_eligible).length}</p>
             <p className="text-[11px] text-indigo-200">Eligible Drives</p>
           </div>
           <div className="bg-white/10 backdrop-blur-md rounded-xl p-3 text-center min-w-[90px] border border-white/10">
-            <p className="text-2xl font-bold">{placements.filter(p => p.is_applied).length}</p>
+            <p className="text-2xl font-bold">{placements.filter((p) => p.is_applied).length}</p>
             <p className="text-[11px] text-indigo-200">Applications</p>
           </div>
         </div>
@@ -81,7 +77,7 @@ export function PlacementsPage() {
             { id: 'all', label: 'All Openings' },
             { id: 'eligible', label: 'Eligible for You' },
             { id: 'applied', label: 'My Applications' },
-          ].map(tab => (
+          ].map((tab) => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id as any)}
@@ -101,7 +97,7 @@ export function PlacementsPage() {
           <input
             type="text"
             value={search}
-            onChange={e => setSearch(e.target.value)}
+            onChange={(e) => setSearch(e.target.value)}
             placeholder="Search roles, skills, companies..."
             className="w-full pl-9 pr-3 py-2 text-xs border border-gray-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
@@ -110,8 +106,8 @@ export function PlacementsPage() {
 
       {/* Placement List */}
       <div className="grid md:grid-cols-2 gap-6">
-        {filteredPlacements.map(placement => {
-          const isEligible = studentCgpa >= placement.eligibility_criteria.min_cgpa
+        {filteredPlacements.map((placement) => {
+          const isEligible = placement.is_eligible
           const isApplied = placement.is_applied
 
           return (
@@ -123,7 +119,7 @@ export function PlacementsPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <div className="w-12 h-12 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center font-bold text-indigo-700 text-sm">
-                      {placement.company?.name.slice(0, 2).toUpperCase()}
+                      {placement.company?.name.slice(0, 2).toUpperCase() || 'CP'}
                     </div>
                     <div>
                       <h3 className="font-bold text-gray-900 text-base">{placement.role}</h3>
@@ -179,7 +175,7 @@ export function PlacementsPage() {
                 </span>
 
                 <button
-                  onClick={() => toggleApply(placement.id)}
+                  onClick={() => toggleApply(placement.id, isApplied)}
                   disabled={!isEligible && !isApplied}
                   className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
                     isApplied

@@ -1,44 +1,61 @@
-import { useState } from 'react'
-import { MOCK_CONVERSATIONS, MOCK_MESSAGES, MOCK_PROFILES } from '@/lib/mockData'
+import { useState, useEffect } from 'react'
 import { useAuth } from '@/features/auth/AuthContext'
-import { formatTime, formatDateTime, getInitials } from '@/lib/utils'
+import { formatTime, getInitials } from '@/lib/utils'
 import { MessageSquare, Send, Paperclip, Search, MoreVertical, Phone, Video } from 'lucide-react'
-import type { Message } from '@/types'
+import { useConversations, useMessages } from '@/hooks/useCampusData'
+import { messageService } from '@/services/messageService'
+import { useQueryClient } from '@tanstack/react-query'
 
 export function MessagesPage() {
   const { user } = useAuth()
   const currentProfileId = user?.profile?.id || 'profile-student-1'
+  const queryClient = useQueryClient()
 
-  const [activeConvId, setActiveConvId] = useState<string>(MOCK_CONVERSATIONS[0].id)
-  const [messages, setMessages] = useState<Record<string, Message[]>>(MOCK_MESSAGES)
+  const { data: conversations = [] } = useConversations(currentProfileId)
+  const [activeConvId, setActiveConvId] = useState<string>('conv-1')
+
+  useEffect(() => {
+    if (conversations.length > 0 && !activeConvId) {
+      setActiveConvId(conversations[0].id)
+    }
+  }, [conversations, activeConvId])
+
+  const { data: messages = [] } = useMessages(activeConvId)
   const [inputText, setInputText] = useState('')
   const [search, setSearch] = useState('')
 
-  const activeConv = MOCK_CONVERSATIONS.find(c => c.id === activeConvId)
-  const otherParticipant = activeConv?.participants.find(p => p.user_id !== currentProfileId)?.profile
+  // Supabase Realtime subscription for incoming messages
+  useEffect(() => {
+    if (!activeConvId) return
 
-  const currentMessages = messages[activeConvId] || []
+    const sub = messageService.subscribeToMessages(activeConvId, () => {
+      queryClient.invalidateQueries({ queryKey: ['messages', activeConvId] })
+      queryClient.invalidateQueries({ queryKey: ['conversations', currentProfileId] })
+    })
 
-  const handleSend = (e: React.FormEvent) => {
+    return () => {
+      sub.unsubscribe()
+    }
+  }, [activeConvId, currentProfileId, queryClient])
+
+  const activeConv = conversations.find((c) => c.id === activeConvId)
+  const otherParticipant = activeConv?.participants.find((p) => p.user_id !== currentProfileId)?.profile
+
+  const handleSend = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!inputText.trim()) return
 
-    const newMsg: Message = {
-      id: `msg-${Date.now()}`,
-      conversation_id: activeConvId,
-      sender_id: currentProfileId,
-      content: inputText.trim(),
-      created_at: new Date().toISOString(),
-      sender: user?.profile
-    }
-
-    setMessages(prev => ({
-      ...prev,
-      [activeConvId]: [...(prev[activeConvId] || []), newMsg]
-    }))
-
+    const text = inputText.trim()
     setInputText('')
+
+    await messageService.sendMessage(activeConvId, currentProfileId, text)
+    queryClient.invalidateQueries({ queryKey: ['messages', activeConvId] })
   }
+
+  const filteredConversations = conversations.filter((c) => {
+    const other = c.participants.find((p) => p.user_id !== currentProfileId)?.profile
+    return other?.name.toLowerCase().includes(search.toLowerCase())
+  })
 
   return (
     <div className="p-4 sm:p-6 max-w-6xl mx-auto h-[calc(100vh-5rem)] flex flex-col">
@@ -59,7 +76,7 @@ export function MessagesPage() {
               <input
                 type="text"
                 value={search}
-                onChange={e => setSearch(e.target.value)}
+                onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search chats..."
                 className="w-full pl-9 pr-3 py-2 text-xs bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
@@ -67,11 +84,10 @@ export function MessagesPage() {
           </div>
 
           <div className="flex-1 overflow-y-auto divide-y divide-gray-50 custom-scrollbar">
-            {MOCK_CONVERSATIONS.map(conv => {
-              const other = conv.participants.find(p => p.user_id !== currentProfileId)?.profile
+            {filteredConversations.map((conv) => {
+              const other = conv.participants.find((p) => p.user_id !== currentProfileId)?.profile
               const isSelected = conv.id === activeConvId
-              const convMsgs = messages[conv.id] || []
-              const lastMsg = convMsgs[convMsgs.length - 1] || conv.last_message
+              const lastMsg = conv.last_message
 
               return (
                 <button
@@ -113,7 +129,7 @@ export function MessagesPage() {
                 {getInitials(otherParticipant?.name || 'User')}
               </div>
               <div>
-                <h3 className="font-bold text-gray-900 text-sm">{otherParticipant?.name}</h3>
+                <h3 className="font-bold text-gray-900 text-sm">{otherParticipant?.name || 'Conversation'}</h3>
                 <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 font-medium">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Active Now
                 </span>
@@ -135,7 +151,7 @@ export function MessagesPage() {
 
           {/* Messages body */}
           <div className="flex-1 p-5 overflow-y-auto space-y-4 custom-scrollbar bg-slate-50/50">
-            {currentMessages.map(msg => {
+            {messages.map((msg) => {
               const isMe = msg.sender_id === currentProfileId
               return (
                 <div
@@ -177,7 +193,7 @@ export function MessagesPage() {
               type="text"
               placeholder="Write a message..."
               value={inputText}
-              onChange={e => setInputText(e.target.value)}
+              onChange={(e) => setInputText(e.target.value)}
               className="flex-1 text-xs border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
             <button

@@ -1,22 +1,41 @@
-import { useState } from 'react'
-import { MOCK_NOTIFICATIONS } from '@/lib/mockData'
+import { useEffect } from 'react'
+import { useAuth } from '@/features/auth/AuthContext'
 import { formatDateTime } from '@/lib/utils'
 import { Bell, CheckCheck, Trash2, AlertTriangle, Megaphone, ClipboardList, Briefcase, MessageSquare } from 'lucide-react'
-import type { Notification, NotificationType } from '@/types'
+import { useNotifications } from '@/hooks/useCampusData'
+import { notificationService } from '@/services/notificationService'
+import { useQueryClient } from '@tanstack/react-query'
+import type { NotificationType } from '@/types'
 
 export function NotificationsPage() {
-  const [notifications, setNotifications] = useState<Notification[]>(MOCK_NOTIFICATIONS)
+  const { user } = useAuth()
+  const currentUserId = user?.profile?.id
+  const queryClient = useQueryClient()
 
-  const markAllRead = () => {
-    setNotifications(prev => prev.map(n => ({ ...n, read_at: n.read_at || new Date().toISOString() })))
+  const { data: notifications = [] } = useNotifications(currentUserId)
+
+  useEffect(() => {
+    if (!currentUserId) return
+
+    const sub = notificationService.subscribeToNotifications(currentUserId, () => {
+      queryClient.invalidateQueries({ queryKey: ['notifications', currentUserId] })
+    })
+
+    return () => {
+      sub.unsubscribe()
+    }
+  }, [currentUserId, queryClient])
+
+  const markAllRead = async () => {
+    if (currentUserId) {
+      await notificationService.markAllAsRead(currentUserId)
+      queryClient.invalidateQueries({ queryKey: ['notifications', currentUserId] })
+    }
   }
 
-  const markSingle = (id: string) => {
-    setNotifications(prev => prev.map(n => n.id === id ? { ...n, read_at: new Date().toISOString() } : n))
-  }
-
-  const deleteSingle = (id: string) => {
-    setNotifications(prev => prev.filter(n => n.id !== id))
+  const markSingle = async (id: string) => {
+    await notificationService.markAsRead(id)
+    queryClient.invalidateQueries({ queryKey: ['notifications', currentUserId] })
   }
 
   const getTypeIcon = (type: NotificationType) => {
@@ -36,7 +55,7 @@ export function NotificationsPage() {
     }
   }
 
-  const unreadCount = notifications.filter(n => !n.read_at).length
+  const unreadCount = notifications.filter((n) => !n.read_at).length
 
   return (
     <div className="p-4 sm:p-6 space-y-6 max-w-4xl mx-auto">
@@ -70,7 +89,7 @@ export function NotificationsPage() {
             <p className="text-xs text-gray-400 mt-1">No notifications at the moment</p>
           </div>
         ) : (
-          notifications.map(notif => (
+          notifications.map((notif) => (
             <div
               key={notif.id}
               onClick={() => markSingle(notif.id)}
@@ -95,7 +114,7 @@ export function NotificationsPage() {
               <button
                 onClick={(e) => {
                   e.stopPropagation()
-                  deleteSingle(notif.id)
+                  markSingle(notif.id)
                 }}
                 className="text-gray-300 hover:text-rose-500 p-1 rounded-lg transition-colors"
                 title="Dismiss"

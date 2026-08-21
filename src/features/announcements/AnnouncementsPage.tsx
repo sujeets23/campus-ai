@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { MOCK_ANNOUNCEMENTS } from '@/lib/mockData'
+import { useAuth } from '@/features/auth/AuthContext'
 import { cn, formatDate, truncate } from '@/lib/utils'
 import { Megaphone, Search, AlertTriangle, BookOpen, Briefcase, Calendar, Bell, Filter } from 'lucide-react'
+import { useAnnouncements, useMarkAnnouncementRead } from '@/hooks/useCampusData'
 import type { AnnouncementCategory, AnnouncementPriority } from '@/types'
 
 const CATEGORY_CONFIG: Record<AnnouncementCategory, { label: string; icon: React.ElementType; color: string }> = {
@@ -21,11 +22,15 @@ const PRIORITY_CONFIG: Record<AnnouncementPriority, string> = {
 }
 
 export function AnnouncementsPage() {
+  const { user } = useAuth()
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState<AnnouncementCategory | 'all'>('all')
   const [expanded, setExpanded] = useState<string | null>(null)
 
-  const filtered = MOCK_ANNOUNCEMENTS.filter((ann) => {
+  const { data: announcements = [] } = useAnnouncements(user?.profile?.id)
+  const markReadMutation = useMarkAnnouncementRead()
+
+  const filtered = announcements.filter((ann) => {
     const matchSearch = ann.title.toLowerCase().includes(search.toLowerCase()) ||
       ann.content.toLowerCase().includes(search.toLowerCase())
     const matchCat = categoryFilter === 'all' || ann.category === categoryFilter
@@ -33,6 +38,17 @@ export function AnnouncementsPage() {
   })
 
   const categories: AnnouncementCategory[] = ['academic', 'examination', 'placement', 'events', 'general', 'emergency']
+
+  const handleToggleExpand = (id: string, isRead?: boolean) => {
+    if (expanded === id) {
+      setExpanded(null)
+    } else {
+      setExpanded(id)
+      if (!isRead && user?.profile?.id) {
+        markReadMutation.mutate({ announcementId: id, userId: user.profile.id })
+      }
+    }
+  }
 
   return (
     <div className="p-4 sm:p-6 space-y-6 max-w-4xl mx-auto">
@@ -57,7 +73,7 @@ export function AnnouncementsPage() {
           <Filter className="w-4 h-4 text-gray-400 flex-shrink-0" />
           <button
             onClick={() => setCategoryFilter('all')}
-            className={cn('px-3 py-1.5 rounded-lg text-xs font-medium flex-shrink-0 transition-all', categoryFilter === 'all' ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200')}
+            className={cn('px-3 py-1.5 rounded-lg text-xs font-medium flex-shrink-0 transition-all', categoryFilter === 'all' ? 'bg-gray-900 text-white shadow-sm' : 'bg-gray-100 text-gray-600 hover:bg-gray-200')}
           >
             All
           </button>
@@ -85,7 +101,7 @@ export function AnnouncementsPage() {
       ) : (
         <div className="space-y-3">
           {filtered.map((ann) => {
-            const catConfig = CATEGORY_CONFIG[ann.category]
+            const catConfig = CATEGORY_CONFIG[ann.category] || CATEGORY_CONFIG.general
             const isExpanded = expanded === ann.id
             const CategoryIcon = catConfig.icon
 
@@ -94,13 +110,13 @@ export function AnnouncementsPage() {
                 key={ann.id}
                 className={cn(
                   'bg-white rounded-xl border transition-all hover:shadow-sm cursor-pointer',
-                  !ann.is_read ? 'border-gray-200' : 'border-gray-100 opacity-80'
+                  !ann.is_read ? 'border-indigo-200 bg-indigo-50/20' : 'border-gray-100 opacity-90'
                 )}
-                onClick={() => setExpanded(isExpanded ? null : ann.id)}
+                onClick={() => handleToggleExpand(ann.id, ann.is_read)}
               >
                 <div className="p-4">
                   <div className="flex items-start gap-3">
-                    {!ann.is_read && <div className="w-2 h-2 bg-indigo-500 rounded-full mt-2 flex-shrink-0" />}
+                    {!ann.is_read && <div className="w-2 h-2 bg-indigo-600 rounded-full mt-2 flex-shrink-0" />}
                     <div className={cn('flex-1', ann.is_read && 'pl-5')}>
                       <div className="flex items-start justify-between gap-2 flex-wrap">
                         <div className="flex items-center gap-2 flex-wrap">
@@ -125,7 +141,7 @@ export function AnnouncementsPage() {
                         </div>
                       )}
                       <div className="flex items-center justify-between mt-2">
-                        <p className="text-xs text-gray-400">By {ann.author?.name}</p>
+                        <p className="text-xs text-gray-400">By {ann.author?.name || 'College Administration'}</p>
                         <button className="text-xs text-indigo-600 hover:text-indigo-700 font-medium">
                           {isExpanded ? 'Show less' : 'Read more'}
                         </button>

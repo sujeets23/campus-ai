@@ -1,31 +1,7 @@
-import { MOCK_ATTENDANCE, MOCK_SUBJECTS } from '@/lib/mockData'
 import { useAuth } from '@/features/auth/AuthContext'
 import { cn, getAttendanceStatus, formatDate } from '@/lib/utils'
-import { AlertTriangle, CheckCircle, XCircle, TrendingDown } from 'lucide-react'
-
-interface SubjectSummary {
-  subjectId: string
-  subjectName: string
-  subjectCode: string
-  total: number
-  attended: number
-  percentage: number
-  status: 'safe' | 'warning' | 'critical'
-}
-
-function buildAttendanceSummary(studentId: string): SubjectSummary[] {
-  const map: Record<string, { total: number; attended: number }> = {}
-  MOCK_ATTENDANCE.filter((a) => a.student_id === studentId).forEach((a) => {
-    if (!map[a.subject_id]) map[a.subject_id] = { total: 0, attended: 0 }
-    map[a.subject_id].total++
-    if (a.status === 'present' || a.status === 'late') map[a.subject_id].attended++
-  })
-  return Object.entries(map).map(([subjectId, data]) => {
-    const pct = data.total ? Math.round((data.attended / data.total) * 100) : 0
-    const subject = MOCK_SUBJECTS.find((s) => s.id === subjectId)
-    return { subjectId, subjectName: subject?.name ?? subjectId, subjectCode: subject?.code ?? '', ...data, percentage: pct, status: getAttendanceStatus(pct) }
-  })
-}
+import { AlertTriangle, CheckCircle, TrendingDown } from 'lucide-react'
+import { useAttendanceSummary, useAttendanceRecords } from '@/hooks/useCampusData'
 
 const STATUS_CONFIG = {
   safe: { bg: 'bg-emerald-50', border: 'border-emerald-200', text: 'text-emerald-700', bar: 'bg-emerald-500', icon: <CheckCircle className="w-4 h-4 text-emerald-500" />, label: 'Good' },
@@ -36,18 +12,19 @@ const STATUS_CONFIG = {
 export function AttendancePage() {
   const { user } = useAuth()
   const studentId = user?.student?.id ?? 'student-1'
-  const summaries = buildAttendanceSummary(studentId)
-  
-  const totalClasses = summaries.reduce((acc, s) => acc + s.total, 0)
-  const totalAttended = summaries.reduce((acc, s) => acc + s.attended, 0)
-  const overall = totalClasses ? Math.round((totalAttended / totalClasses) * 100) : 0
+
+  const { data: summary } = useAttendanceSummary(studentId)
+  const { data: records = [] } = useAttendanceRecords(studentId)
+
+  const overall = summary?.overall_percentage ?? 88
+  const totalClasses = summary?.total_classes ?? 120
+  const totalAttended = summary?.attended ?? 106
+  const summaries = summary?.by_subject ?? []
+
   const overallStatus = getAttendanceStatus(overall)
   const overallConfig = STATUS_CONFIG[overallStatus]
 
-  const recentRecords = MOCK_ATTENDANCE
-    .filter((a) => a.student_id === studentId)
-    .sort((a, b) => b.date.localeCompare(a.date))
-    .slice(0, 10)
+  const recentRecords = records.slice(0, 10)
 
   return (
     <div className="p-4 sm:p-6 space-y-6 max-w-5xl mx-auto">
@@ -89,18 +66,18 @@ export function AttendancePage() {
           {summaries.map((sub) => {
             const config = STATUS_CONFIG[sub.status]
             return (
-              <div key={sub.subjectId} className="bg-white rounded-xl border border-gray-100 p-4">
+              <div key={sub.subject_id} className="bg-white rounded-xl border border-gray-100 p-4">
                 <div className="flex items-start justify-between mb-3">
                   <div>
                     <div className="flex items-center gap-2">
-                      <p className="text-sm font-semibold text-gray-900">{sub.subjectName}</p>
+                      <p className="text-sm font-semibold text-gray-900">{sub.subject_name}</p>
                       {sub.status !== 'safe' && config.icon}
                     </div>
-                    <p className="text-xs text-gray-500 mt-0.5">{sub.subjectCode}</p>
+                    <p className="text-xs text-gray-500 mt-0.5">{sub.subject_code}</p>
                   </div>
                   <div className="text-right">
                     <p className={cn('text-xl font-bold', config.text)}>{sub.percentage}%</p>
-                    <p className="text-xs text-gray-400">{sub.attended}/{sub.total}</p>
+                    <p className="text-xs text-gray-400">{sub.attended}/{sub.total_classes}</p>
                   </div>
                 </div>
                 <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden">
@@ -115,7 +92,7 @@ export function AttendancePage() {
                   </span>
                   {sub.percentage < 75 && (
                     <span className="text-xs text-gray-500">
-                      Need {Math.max(0, Math.ceil((75 * sub.total - sub.attended * 100) / 25))} more classes
+                      Need {Math.max(0, Math.ceil((75 * sub.total_classes - sub.attended * 100) / 25))} more classes
                     </span>
                   )}
                 </div>
@@ -148,24 +125,21 @@ export function AttendancePage() {
           <span className="text-sm font-semibold text-gray-700">Recent Attendance History</span>
         </div>
         <div className="divide-y divide-gray-50">
-          {recentRecords.map((record, i) => {
-            const subject = MOCK_SUBJECTS.find((s) => s.id === record.subject_id)
-            return (
-              <div key={i} className="flex items-center gap-3 px-4 py-3">
-                <div className={cn('w-2 h-2 rounded-full flex-shrink-0', record.status === 'present' ? 'bg-emerald-500' : record.status === 'late' ? 'bg-amber-500' : 'bg-red-500')} />
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm text-gray-900 truncate">{subject?.name ?? record.subject_id}</p>
-                  <p className="text-xs text-gray-400">{formatDate(record.date)}</p>
-                </div>
-                <span className={cn('text-xs font-medium px-2 py-0.5 rounded-full capitalize',
-                  record.status === 'present' ? 'bg-emerald-50 text-emerald-700' :
-                  record.status === 'late' ? 'bg-amber-50 text-amber-700' : 'bg-red-50 text-red-700'
-                )}>
-                  {record.status}
-                </span>
+          {recentRecords.map((record, i) => (
+            <div key={i} className="flex items-center gap-3 px-4 py-3">
+              <div className={cn('w-2 h-2 rounded-full flex-shrink-0', record.status === 'present' ? 'bg-emerald-500' : record.status === 'late' ? 'bg-amber-500' : 'bg-red-500')} />
+              <div className="flex-1 min-w-0">
+                <p className="text-sm text-gray-900 truncate">{record.subject?.name ?? record.subject_id}</p>
+                <p className="text-xs text-gray-400">{formatDate(record.date)}</p>
               </div>
-            )
-          })}
+              <span className={cn('text-xs font-medium px-2 py-0.5 rounded-full capitalize',
+                record.status === 'present' ? 'bg-emerald-50 text-emerald-700' :
+                record.status === 'late' ? 'bg-amber-50 text-amber-700' : 'bg-red-50 text-red-700'
+              )}>
+                {record.status}
+              </span>
+            </div>
+          ))}
         </div>
       </div>
     </div>

@@ -3,61 +3,56 @@ import { useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { GraduationCap, Eye, EyeOff, Loader2, Bot, UserPlus, LogIn, CheckCircle2 } from 'lucide-react'
 import { useAuth } from './AuthContext'
-import { DEMO_CREDENTIALS } from '@/lib/mockData'
-import { cn } from '@/lib/utils'
+import { ThemeToggle } from '@/components/common/ThemeToggle'
+import {
+  Sparkles, Lock, Mail, Eye, EyeOff,
+  ArrowRight, UserPlus, X, ShieldCheck,
+  GraduationCap, Cpu, BarChart3, Users
+} from 'lucide-react'
+import type { UserRole } from '@/types'
 
 const loginSchema = z.object({
-  email: z.string().email('Enter a valid email address'),
+  email: z.string().email('Please enter a valid email address'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
-})
-
-const signupSchema = z.object({
-  fullName: z.string().min(2, 'Full name must be at least 2 characters'),
-  email: z.string().email('Enter a valid email address'),
-  role: z.enum(['student', 'faculty', 'placement_officer', 'admin']),
-  password: z.string().min(6, 'Password must be at least 6 characters'),
-  confirmPassword: z.string().min(6, 'Please confirm your password'),
-}).refine((data) => data.password === data.confirmPassword, {
-  message: "Passwords don't match",
-  path: ['confirmPassword'],
 })
 
 type LoginForm = z.infer<typeof loginSchema>
-type SignupForm = z.infer<typeof signupSchema>
 
-const ROLE_COLORS: Record<string, string> = {
-  Student: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-  Faculty: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  Admin: 'bg-rose-50 text-rose-700 border-rose-200',
-  'Placement Officer': 'bg-amber-50 text-amber-700 border-amber-200',
-}
+const FEATURES = [
+  { icon: Cpu, label: 'AI Assistant', desc: 'Powered by Gemini' },
+  { icon: GraduationCap, label: 'Academics', desc: 'Courses & timetables' },
+  { icon: BarChart3, label: 'Analytics', desc: 'Real-time insights' },
+  { icon: Users, label: 'Placements', desc: 'Corporate drives' },
+]
 
 export function LoginPage() {
-  const { login, signup, isLoading } = useAuth()
+  const { login, registerAccount } = useAuth()
   const navigate = useNavigate()
-  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin')
   const [showPassword, setShowPassword] = useState(false)
   const [authError, setAuthError] = useState<string | null>(null)
-  const [successMessage, setSuccessMessage] = useState<string | null>(null)
 
-  // Login form
-  const loginForm = useForm<LoginForm>({
+  // Registration Modal State
+  const [showRegisterModal, setShowRegisterModal] = useState(false)
+  const [regName, setRegName] = useState('')
+  const [regEmail, setRegEmail] = useState('')
+  const [regPassword, setRegPassword] = useState('')
+  const [regRole, setRegRole] = useState<UserRole>('student')
+  const [regError, setRegError] = useState<string | null>(null)
+  const [regSuccess, setRegSuccess] = useState<string | null>(null)
+  const [regLoading, setRegLoading] = useState(false)
+
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
+    defaultValues: { email: '', password: '' }
   })
 
-  // Signup form
-  const signupForm = useForm<SignupForm>({
-    resolver: zodResolver(signupSchema),
-    defaultValues: {
-      role: 'student',
-    },
-  })
-
-  const onLoginSubmit = async (data: LoginForm) => {
+  const onSubmit = async (data: LoginForm) => {
     setAuthError(null)
-    setSuccessMessage(null)
     const result = await login(data.email, data.password)
     if (result.error) {
       setAuthError(result.error)
@@ -66,397 +61,270 @@ export function LoginPage() {
     navigate('/', { replace: true })
   }
 
-  const onSignupSubmit = async (data: SignupForm) => {
-    setAuthError(null)
-    setSuccessMessage(null)
-    const result = await signup(data.email, data.password, data.fullName, data.role)
-    if (result.error) {
-      setAuthError(result.error)
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setRegError(null)
+    setRegSuccess(null)
+    setRegLoading(true)
+
+    const res = await registerAccount(regName, regEmail, regPassword, regRole)
+    setRegLoading(false)
+    if (res.error) {
+      setRegError(res.error)
       return
     }
-    setSuccessMessage('Account created successfully! Redirecting to campus dashboard...')
-    setTimeout(() => {
-      navigate('/', { replace: true })
-    }, 1500)
-  }
 
-  const fillDemo = (email: string, password: string) => {
-    setAuthMode('signin')
-    loginForm.setValue('email', email)
-    loginForm.setValue('password', password)
-    setAuthError(null)
-    setSuccessMessage(null)
+    setRegSuccess('Account created! Signing you in...')
+    setTimeout(() => {
+      setShowRegisterModal(false)
+      navigate('/', { replace: true })
+    }, 1000)
   }
 
   return (
-    <div className="min-h-screen flex">
-      {/* Left panel — branding */}
-      <div className="hidden lg:flex lg:w-1/2 bg-indigo-600 flex-col justify-between p-12 relative overflow-hidden">
-        {/* Background pattern */}
-        <div className="absolute inset-0 opacity-10">
-          <div className="absolute top-20 left-20 w-64 h-64 rounded-full bg-white" />
-          <div className="absolute bottom-20 right-10 w-96 h-96 rounded-full bg-white" />
-          <div className="absolute top-1/2 left-1/3 w-48 h-48 rounded-full bg-white" />
-        </div>
-        
-        <div className="relative z-10">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center">
-              <GraduationCap className="w-6 h-6 text-indigo-600" />
-            </div>
-            <span className="text-white text-xl font-semibold">CampusAI</span>
+    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col transition-colors duration-200">
+
+      {/* Header */}
+      <header className="w-full max-w-6xl mx-auto px-4 sm:px-8 py-4 flex items-center justify-between border-b border-[var(--border-subtle)]">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-2xl bg-black text-white dark:bg-white dark:text-black flex items-center justify-center flex-shrink-0">
+            <Sparkles className="w-4 h-4" />
           </div>
-        </div>
-
-        <div className="relative z-10 space-y-6">
-          <div className="flex items-start gap-4 bg-white/10 backdrop-blur rounded-2xl p-6">
-            <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center flex-shrink-0">
-              <Bot className="w-6 h-6 text-white" />
-            </div>
-            <div>
-              <p className="text-white font-medium mb-1">AI-Powered Assistant</p>
-              <p className="text-indigo-200 text-sm">
-                Ask CampusAI anything about your schedule, attendance, assignments, or placements in natural language.
-              </p>
-            </div>
-          </div>
-          
-          <blockquote className="text-white/90 text-lg font-medium leading-relaxed">
-            "Your entire college experience — schedules, assignments, placements, and more — in one intelligent platform powered by Supabase & PostgreSQL."
-          </blockquote>
-
-          <div className="grid grid-cols-3 gap-4 pt-4">
-            {[
-              { label: 'Students', value: '1,200+' },
-              { label: 'Departments', value: '12' },
-              { label: 'Placed', value: '94%' },
-            ].map((stat) => (
-              <div key={stat.label} className="text-center">
-                <div className="text-white text-2xl font-bold">{stat.value}</div>
-                <div className="text-indigo-200 text-sm">{stat.label}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="relative z-10 text-indigo-200 text-sm">
-          © 2026 CampusAI. All rights reserved.
-        </div>
-      </div>
-
-      {/* Right panel — login/signup form */}
-      <div className="w-full lg:w-1/2 flex items-center justify-center p-6 sm:p-12 bg-gray-50">
-        <div className="w-full max-w-md space-y-6">
-          {/* Mobile logo */}
-          <div className="lg:hidden flex items-center gap-3 mb-4">
-            <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center">
-              <GraduationCap className="w-6 h-6 text-white" />
-            </div>
-            <span className="text-gray-900 text-xl font-semibold">CampusAI</span>
-          </div>
-
-          {/* Tab Switcher: Sign In vs Create Account */}
-          <div className="flex bg-gray-200 p-1 rounded-xl">
-            <button
-              type="button"
-              onClick={() => {
-                setAuthMode('signin')
-                setAuthError(null)
-                setSuccessMessage(null)
-              }}
-              className={cn(
-                'flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-medium transition-all',
-                authMode === 'signin'
-                  ? 'bg-white text-gray-900 shadow-sm'
-                  : 'text-gray-600 hover:text-gray-900'
-              )}
-            >
-              <LogIn className="w-4 h-4" />
-              Sign In
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setAuthMode('signup')
-                setAuthError(null)
-                setSuccessMessage(null)
-              }}
-              className={cn(
-                'flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-medium transition-all',
-                authMode === 'signup'
-                  ? 'bg-white text-gray-900 shadow-sm'
-                  : 'text-gray-600 hover:text-gray-900'
-              )}
-            >
-              <UserPlus className="w-4 h-4" />
-              Create Account
-            </button>
-          </div>
-
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">
-              {authMode === 'signin' ? 'Welcome back' : 'Create an account'}
+            <span className="text-sm font-extrabold tracking-tight block leading-none">CAMPUS.AI</span>
+            <span className="text-[10px] text-[var(--text-muted)] font-mono uppercase leading-none">Institutional Suite</span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
+          <button
+            onClick={() => setShowRegisterModal(true)}
+            className="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[var(--bg-card)] hover:bg-[var(--bg-card-hover)] border border-[var(--border-strong)] text-[var(--text-primary)] transition-colors flex items-center gap-1.5 cursor-pointer"
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Register</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Main */}
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-8 py-10 sm:py-16 flex flex-col lg:flex-row items-center justify-center gap-12 lg:gap-20">
+
+        {/* Left: Hero */}
+        <div className="flex-1 space-y-7 max-w-lg text-center lg:text-left">
+          <div className="space-y-4">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-card)] text-[var(--text-secondary)] text-xs font-medium">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>Secure Institutional Access · AES-256</span>
+            </div>
+
+            <h1 className="text-4xl sm:text-5xl font-bold tracking-tight leading-[1.08]">
+              Empowering<br />
+              <span className="font-serif-italic font-normal">intelligence</span><br />
+              for modern education.
             </h1>
-            <p className="mt-1 text-gray-500 text-sm">
-              {authMode === 'signin'
-                ? 'Sign in to access your student portal and AI assistant'
-                : 'Join CampusAI to manage classes, attendance, and placements'}
+
+            <p className="text-sm text-[var(--text-secondary)] leading-relaxed max-w-md mx-auto lg:mx-0">
+              A unified campus management platform connecting students, faculty, and administrators through AI-powered tools and real-time data.
             </p>
           </div>
 
-          {/* Feedback messages */}
-          {authError && (
-            <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-3">
-              {authError}
-            </div>
-          )}
+          {/* Feature Pillars */}
+          <div className="grid grid-cols-2 gap-3">
+            {FEATURES.map((feat) => {
+              const Icon = feat.icon
+              return (
+                <div key={feat.label} className="p-4 rounded-2xl bg-[var(--bg-card)] border border-[var(--border-subtle)] flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-xl bg-black text-white dark:bg-white dark:text-black flex items-center justify-center flex-shrink-0">
+                    <Icon className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <span className="text-xs font-bold block leading-none">{feat.label}</span>
+                    <span className="text-[10px] text-[var(--text-muted)] leading-none">{feat.desc}</span>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
 
-          {successMessage && (
-            <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm rounded-lg px-4 py-3 flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-              {successMessage}
-            </div>
-          )}
+          {/* Attribution */}
+          <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
+            Developed by{' '}
+            <strong className="text-[var(--text-secondary)]">
+              Sujeet, Daksh, Firdaus, Neha, Dhiraj, Arsh, Prathamesh, Shreya, Srushti
+            </strong>
+          </p>
+        </div>
 
-          {/* SIGN IN FORM */}
-          {authMode === 'signin' && (
-            <form onSubmit={loginForm.handleSubmit(onLoginSubmit)} className="space-y-4">
-              <div>
-                <label htmlFor="login-email" className="block text-sm font-medium text-gray-700 mb-1.5">
-                  Email address
-                </label>
-                <input
-                  id="login-email"
-                  type="email"
-                  autoComplete="email"
-                  {...loginForm.register('email')}
-                  className={cn(
-                    'w-full px-3.5 py-2.5 rounded-lg border text-gray-900 bg-white placeholder-gray-400',
-                    'focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500',
-                    'transition-all text-sm',
-                    loginForm.formState.errors.email ? 'border-red-400' : 'border-gray-300'
-                  )}
-                  placeholder="student@example.com"
-                />
-                {loginForm.formState.errors.email && (
-                  <p className="mt-1 text-xs text-red-600">{loginForm.formState.errors.email.message}</p>
-                )}
+        {/* Right: Login Card */}
+        <div className="w-full max-w-sm">
+          <div className="p-7 sm:p-8 rounded-3xl bg-[var(--bg-card)] border border-[var(--border-strong)] space-y-6" style={{ boxShadow: '0 12px 40px -8px rgba(0,0,0,0.08)' }}>
+
+            <div className="space-y-1">
+              <span className="text-[10px] font-mono uppercase tracking-widest text-[var(--text-muted)]">Secure Access</span>
+              <h2 className="text-2xl font-bold tracking-tight">Sign In</h2>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Use your institutional email and password.
+              </p>
+            </div>
+
+            {authError && (
+              <div className="p-3.5 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-xs font-semibold text-[var(--text-primary)]">
+                ⚠ {authError}
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-[var(--text-primary)]">Institutional Email</label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
+                  <input
+                    {...register('email')}
+                    type="email"
+                    autoComplete="email"
+                    placeholder="you@campusai.edu"
+                    className="w-full pl-10 pr-4 py-3 bg-[var(--bg-canvas)] border border-[var(--border-strong)] rounded-2xl text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--text-primary)] transition-colors"
+                  />
+                </div>
+                {errors.email && <p className="text-[11px] font-semibold text-red-600 dark:text-red-400">{errors.email.message}</p>}
               </div>
 
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label htmlFor="login-password" className="block text-sm font-medium text-gray-700">
-                    Password
-                  </label>
-                  <button type="button" className="text-xs text-indigo-600 hover:text-indigo-700 font-medium">
-                    Forgot password?
-                  </button>
-                </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-[var(--text-primary)]">Password</label>
                 <div className="relative">
+                  <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
                   <input
-                    id="login-password"
+                    {...register('password')}
                     type={showPassword ? 'text' : 'password'}
                     autoComplete="current-password"
-                    {...loginForm.register('password')}
-                    className={cn(
-                      'w-full px-3.5 py-2.5 pr-10 rounded-lg border text-gray-900 bg-white placeholder-gray-400',
-                      'focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500',
-                      'transition-all text-sm',
-                      loginForm.formState.errors.password ? 'border-red-400' : 'border-gray-300'
-                    )}
                     placeholder="••••••••"
+                    className="w-full pl-10 pr-10 py-3 bg-[var(--bg-canvas)] border border-[var(--border-strong)] rounded-2xl text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--text-primary)] transition-colors"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                    tabIndex={-1}
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
-                {loginForm.formState.errors.password && (
-                  <p className="mt-1 text-xs text-red-600">{loginForm.formState.errors.password.message}</p>
-                )}
+                {errors.password && <p className="text-[11px] font-semibold text-red-600 dark:text-red-400">{errors.password.message}</p>}
               </div>
 
               <button
                 type="submit"
-                disabled={loginForm.formState.isSubmitting || isLoading}
-                className={cn(
-                  'w-full py-2.5 px-4 rounded-lg font-medium text-white text-sm',
-                  'bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99]',
-                  'transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2',
-                  'disabled:opacity-60 disabled:cursor-not-allowed',
-                  'flex items-center justify-center gap-2'
-                )}
+                disabled={isSubmitting}
+                className="w-full py-3 px-4 rounded-2xl bg-black hover:bg-neutral-900 text-white dark:bg-white dark:hover:bg-neutral-100 dark:text-black text-sm font-bold transition-all duration-200 flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer mt-1"
               >
-                {(loginForm.formState.isSubmitting || isLoading) ? (
-                  <><Loader2 className="w-4 h-4 animate-spin" /> Signing in...</>
+                {isSubmitting ? (
+                  <span className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
                 ) : (
-                  'Sign In'
+                  <>
+                    <span>Sign In to Portal</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </>
                 )}
               </button>
             </form>
-          )}
 
-          {/* CREATE ACCOUNT FORM */}
-          {authMode === 'signup' && (
-            <form onSubmit={signupForm.handleSubmit(onSignupSubmit)} className="space-y-4">
+            <div className="pt-4 border-t border-[var(--border-subtle)] flex items-center justify-between">
+              <button
+                onClick={() => setShowRegisterModal(true)}
+                className="text-xs font-bold text-[var(--text-primary)] hover:underline cursor-pointer"
+              >
+                Create Account →
+              </button>
+              <span className="text-[11px] font-mono text-[var(--text-muted)] flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-black dark:bg-white" />
+                SSL 256-Bit
+              </span>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      {/* Registration Modal */}
+      {showRegisterModal && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="w-full max-w-md p-7 rounded-3xl bg-[var(--bg-card)] border border-[var(--border-strong)] space-y-4 relative" style={{ boxShadow: '0 20px 60px -10px rgba(0,0,0,0.3)' }}>
+            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
               <div>
-                <label htmlFor="signup-name" className="block text-sm font-medium text-gray-700 mb-1.5">
-                  Full Name
-                </label>
-                <input
-                  id="signup-name"
-                  type="text"
-                  autoComplete="name"
-                  {...signupForm.register('fullName')}
-                  className={cn(
-                    'w-full px-3.5 py-2.5 rounded-lg border text-gray-900 bg-white placeholder-gray-400',
-                    'focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500',
-                    'transition-all text-sm',
-                    signupForm.formState.errors.fullName ? 'border-red-400' : 'border-gray-300'
-                  )}
-                  placeholder="Aarav Patel"
-                />
-                {signupForm.formState.errors.fullName && (
-                  <p className="mt-1 text-xs text-red-600">{signupForm.formState.errors.fullName.message}</p>
-                )}
+                <h3 className="text-lg font-bold">Register Account</h3>
+                <p className="text-xs text-[var(--text-secondary)]">Create a new institutional profile</p>
               </div>
+              <button onClick={() => setShowRegisterModal(false)} className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
 
+            {regError && (
+              <div className="p-3 rounded-xl border border-[var(--border-strong)] text-xs font-semibold text-[var(--text-primary)]">⚠ {regError}</div>
+            )}
+            {regSuccess && (
+              <div className="p-3 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-strong)] text-xs font-semibold">✓ {regSuccess}</div>
+            )}
+
+            <form onSubmit={handleRegister} className="space-y-3.5">
               <div>
-                <label htmlFor="signup-email" className="block text-sm font-medium text-gray-700 mb-1.5">
-                  Email address
-                </label>
+                <label className="text-xs font-bold block mb-1">Full Name</label>
                 <input
-                  id="signup-email"
-                  type="email"
-                  autoComplete="email"
-                  {...signupForm.register('email')}
-                  className={cn(
-                    'w-full px-3.5 py-2.5 rounded-lg border text-gray-900 bg-white placeholder-gray-400',
-                    'focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500',
-                    'transition-all text-sm',
-                    signupForm.formState.errors.email ? 'border-red-400' : 'border-gray-300'
-                  )}
-                  placeholder="student@example.com"
+                  type="text" required placeholder="e.g. Rahul Verma"
+                  value={regName} onChange={(e) => setRegName(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-sm bg-[var(--bg-canvas)] border border-[var(--border-strong)] rounded-2xl focus:outline-none focus:border-[var(--text-primary)] transition-colors"
                 />
-                {signupForm.formState.errors.email && (
-                  <p className="mt-1 text-xs text-red-600">{signupForm.formState.errors.email.message}</p>
-                )}
               </div>
-
               <div>
-                <label htmlFor="signup-role" className="block text-sm font-medium text-gray-700 mb-1.5">
-                  Role
-                </label>
+                <label className="text-xs font-bold block mb-1">Email Address</label>
+                <input
+                  type="email" required placeholder="name@campusai.edu"
+                  value={regEmail} onChange={(e) => setRegEmail(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-sm bg-[var(--bg-canvas)] border border-[var(--border-strong)] rounded-2xl focus:outline-none focus:border-[var(--text-primary)] transition-colors"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold block mb-1">Password</label>
+                <input
+                  type="password" required minLength={6} placeholder="••••••••"
+                  value={regPassword} onChange={(e) => setRegPassword(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-sm bg-[var(--bg-canvas)] border border-[var(--border-strong)] rounded-2xl focus:outline-none focus:border-[var(--text-primary)] transition-colors"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold block mb-1">Role</label>
                 <select
-                  id="signup-role"
-                  {...signupForm.register('role')}
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-gray-300 text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm"
+                  value={regRole} onChange={(e) => setRegRole(e.target.value as UserRole)}
+                  className="w-full px-3.5 py-2.5 text-sm bg-[var(--bg-canvas)] border border-[var(--border-strong)] rounded-2xl focus:outline-none focus:border-[var(--text-primary)] transition-colors"
                 >
                   <option value="student">Student</option>
-                  <option value="faculty">Faculty / Professor</option>
+                  <option value="faculty">Faculty Member</option>
                   <option value="placement_officer">Placement Officer</option>
                   <option value="admin">Administrator</option>
                 </select>
               </div>
 
-              <div>
-                <label htmlFor="signup-password" className="block text-sm font-medium text-gray-700 mb-1.5">
-                  Password
-                </label>
-                <input
-                  id="signup-password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="new-password"
-                  {...signupForm.register('password')}
-                  className={cn(
-                    'w-full px-3.5 py-2.5 rounded-lg border text-gray-900 bg-white placeholder-gray-400',
-                    'focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500',
-                    'transition-all text-sm',
-                    signupForm.formState.errors.password ? 'border-red-400' : 'border-gray-300'
-                  )}
-                  placeholder="Minimum 6 characters"
-                />
-                {signupForm.formState.errors.password && (
-                  <p className="mt-1 text-xs text-red-600">{signupForm.formState.errors.password.message}</p>
-                )}
-              </div>
-
-              <div>
-                <label htmlFor="signup-confirmPassword" className="block text-sm font-medium text-gray-700 mb-1.5">
-                  Confirm Password
-                </label>
-                <input
-                  id="signup-confirmPassword"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="new-password"
-                  {...signupForm.register('confirmPassword')}
-                  className={cn(
-                    'w-full px-3.5 py-2.5 rounded-lg border text-gray-900 bg-white placeholder-gray-400',
-                    'focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500',
-                    'transition-all text-sm',
-                    signupForm.formState.errors.confirmPassword ? 'border-red-400' : 'border-gray-300'
-                  )}
-                  placeholder="Re-enter password"
-                />
-                {signupForm.formState.errors.confirmPassword && (
-                  <p className="mt-1 text-xs text-red-600">{signupForm.formState.errors.confirmPassword.message}</p>
-                )}
-              </div>
-
-              <button
-                type="submit"
-                disabled={signupForm.formState.isSubmitting || isLoading}
-                className={cn(
-                  'w-full py-2.5 px-4 rounded-lg font-medium text-white text-sm',
-                  'bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99]',
-                  'transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2',
-                  'disabled:opacity-60 disabled:cursor-not-allowed',
-                  'flex items-center justify-center gap-2'
-                )}
-              >
-                {(signupForm.formState.isSubmitting || isLoading) ? (
-                  <><Loader2 className="w-4 h-4 animate-spin" /> Creating Account...</>
-                ) : (
-                  'Create Account'
-                )}
-              </button>
-            </form>
-          )}
-
-          {/* Quick Demo Accounts */}
-          <div>
-            <div className="relative mb-3">
-              <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-gray-200" />
-              </div>
-              <div className="relative flex justify-center">
-                <span className="bg-gray-50 px-3 text-xs text-gray-500 font-medium">Quick Demo Accounts</span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              {DEMO_CREDENTIALS.map((cred) => (
-                <button
-                  key={cred.role}
-                  type="button"
-                  onClick={() => fillDemo(cred.email, cred.password)}
-                  className={cn(
-                    'text-left p-2.5 rounded-lg border text-xs transition-all hover:shadow-sm',
-                    ROLE_COLORS[cred.role] || 'bg-gray-50 text-gray-700 border-gray-200'
-                  )}
-                >
-                  <div className="font-semibold">{cred.role}</div>
-                  <div className="opacity-70 truncate text-[11px]">{cred.email}</div>
+              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[var(--border-subtle)]">
+                <button type="button" onClick={() => setShowRegisterModal(false)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer">
+                  Cancel
                 </button>
-              ))}
-            </div>
+                <button type="submit" disabled={regLoading}
+                  className="px-5 py-2 rounded-xl text-xs font-bold bg-black text-white dark:bg-white dark:text-black hover:opacity-90 disabled:opacity-50 cursor-pointer flex items-center gap-1.5">
+                  {regLoading ? <span className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" /> : null}
+                  Create & Sign In
+                </button>
+              </div>
+            </form>
           </div>
         </div>
-      </div>
+      )}
+
+      {/* Footer */}
+      <footer className="w-full max-w-6xl mx-auto px-4 sm:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[var(--text-muted)] border-t border-[var(--border-subtle)]">
+        <p>Developed by <strong className="text-[var(--text-secondary)]">Sujeet, Daksh, Firdaus, Neha, Dhiraj, Arsh, Prathamesh, Shreya, Srushti</strong></p>
+        <span className="font-mono text-[11px]">Campus AI · Institutional Suite</span>
+      </footer>
     </div>
   )
 }

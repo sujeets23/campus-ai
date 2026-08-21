@@ -148,11 +148,12 @@ Respond politely and informatively with markdown formatting.`
     }
 
     // Local tool execution fallback engine
-    setTimeout(() => {
-      const toolResult = executeCampusAITool(textToSend, user)
+    setTimeout(async () => {
+      const toolResultRaw = executeCampusAITool(textToSend, user)
+      const toolResult = toolResultRaw instanceof Promise ? await toolResultRaw : toolResultRaw
       let reply = ''
       if (toolResult) {
-        reply = toolResult.summaryText
+        reply = (toolResult as any).summaryText ?? ''
       } else {
         const lower = textToSend.toLowerCase()
         if (lower.includes('attendance') || lower.includes('classes')) {

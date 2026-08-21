@@ -8,6 +8,8 @@ interface AuthContextValue {
   isAuthenticated: boolean
   login: (email: string, password: string) => Promise<{ error?: string }>
   signup: (email: string, password: string, fullName: string, role?: string) => Promise<{ error?: string }>
+  // Alias for signup — used by LoginPage registration modal
+  registerAccount: (name: string, email: string, password: string, role: UserRole) => Promise<{ error?: string }>
   logout: () => Promise<void>
   role: UserRole | null
 }
@@ -75,6 +77,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return {}
   }, [])
 
+  // Alias used by the registration modal in LoginPage
+  const registerAccount = useCallback(async (name: string, email: string, password: string, role: UserRole) => {
+    return signup(email, password, name, role)
+  }, [signup])
+
   const logout = useCallback(async () => {
     await authService.signOut()
     setUser(null)
@@ -88,6 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isAuthenticated: !!user,
         login,
         signup,
+        registerAccount,
         logout,
         role: user?.profile.role ?? null,
       }}

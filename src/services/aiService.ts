@@ -217,7 +217,7 @@ export const aiService = {
         recent
           .map(
             (a) =>
-              `- **[${a.category.toUpperCase()}] ${a.title}** (${formatDate(a.published_at)})\n  _${a.content.slice(0, 140)}..._`
+              `- **[${a.category.toUpperCase()}] ${a.title}** (${formatDate(a.published_at || new Date().toISOString())})\n  _${a.content.slice(0, 140)}..._`
           )
           .join('\n\n')
 

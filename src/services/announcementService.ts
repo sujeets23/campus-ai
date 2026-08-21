@@ -1,6 +1,6 @@
 import { supabase, isSupabaseConfigured } from '@/lib/supabase'
 import { MOCK_ANNOUNCEMENTS } from '@/lib/mockData'
-import type { Announcement } from '@/types'
+import type { Announcement, AnnouncementCategory, AnnouncementPriority } from '@/types'
 
 export const announcementService = {
   async getAnnouncements(userId?: string): Promise<Announcement[]> {
@@ -46,6 +46,71 @@ export const announcementService = {
       }))
     } catch {
       return MOCK_ANNOUNCEMENTS
+    }
+  },
+
+  /**
+   * Creates an announcement (Faculty, Admin, Placement Officer)
+   */
+  async createAnnouncement(data: {
+    title: string
+    content: string
+    category: AnnouncementCategory
+    priority: AnnouncementPriority
+    author_id?: string
+    attachment_url?: string
+  }): Promise<Announcement | null> {
+    if (!isSupabaseConfigured()) {
+      const newA: Announcement = {
+        id: 'ann-' + Date.now(),
+        title: data.title,
+        content: data.content,
+        category: data.category,
+        priority: data.priority,
+        author_id: data.author_id || '',
+        published_at: new Date().toISOString(),
+        attachment_url: data.attachment_url,
+      }
+      MOCK_ANNOUNCEMENTS.unshift(newA)
+      return newA
+    }
+
+    try {
+      const { data: inserted, error } = await (supabase
+        .from('announcements') as any)
+        .insert({
+          title: data.title,
+          description: data.content,
+          category: data.category,
+          priority: data.priority,
+          created_by: data.author_id || null,
+          attachment_url: data.attachment_url || null,
+          is_published: true,
+          published_at: new Date().toISOString(),
+        })
+        .select(`
+          *,
+          author:profiles(*)
+        `)
+        .single()
+
+      if (error || !inserted) return null
+
+      return {
+        id: inserted.id,
+        title: inserted.title,
+        content: inserted.description,
+        category: inserted.category,
+        priority: inserted.priority,
+        department_id: inserted.department_id || undefined,
+        author_id: inserted.created_by || '',
+        published_at: inserted.published_at,
+        expires_at: inserted.expiry_date || undefined,
+        attachment_url: inserted.attachment_url || undefined,
+        author: inserted.author,
+      }
+    } catch {
+      return null
     }
   },
 

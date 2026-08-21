@@ -11,6 +11,7 @@ import { messageService } from '@/services/messageService'
 import { placementService } from '@/services/placementService'
 import { notificationService } from '@/services/notificationService'
 import { adminService } from '@/services/adminService'
+import { departmentService } from '@/services/departmentService'
 
 // 1. Attendance Hooks
 export function useAttendanceSummary(studentId: string) {
@@ -46,7 +47,16 @@ export function useFacultyTimetable(facultyId: string) {
   })
 }
 
-// 3. Assignment Hooks
+// 3. Subjects & Department Hooks
+export function useSubjects(courseId?: string) {
+  return useQuery({
+    queryKey: ['subjects', courseId],
+    queryFn: () => departmentService.getSubjects(courseId),
+    staleTime: 1000 * 60 * 10,
+  })
+}
+
+// 4. Assignment Hooks
 export function useAssignments() {
   return useQuery({
     queryKey: ['assignments'],
@@ -63,6 +73,32 @@ export function useSubmissions(studentId: string) {
   })
 }
 
+export function useAllSubmissions(assignmentId?: string) {
+  return useQuery({
+    queryKey: ['allSubmissions', assignmentId],
+    queryFn: () => assignmentService.getAllSubmissions(assignmentId),
+    staleTime: 1000 * 60 * 3,
+  })
+}
+
+export function useCreateAssignment() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (data: {
+      subject_id: string
+      faculty_id: string
+      title: string
+      description: string
+      max_marks: number
+      due_date: string
+      attachment_url?: string
+    }) => assignmentService.createAssignment(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['assignments'] })
+    },
+  })
+}
+
 export function useSubmitAssignment() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -75,7 +111,19 @@ export function useSubmitAssignment() {
   })
 }
 
-// 4. Result Hooks
+export function useGradeSubmission() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ submissionId, marks, feedback }: { submissionId: string; marks: number; feedback?: string }) =>
+      assignmentService.gradeSubmission(submissionId, marks, feedback),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['allSubmissions'] })
+      queryClient.invalidateQueries({ queryKey: ['submissions'] })
+    },
+  })
+}
+
+// 5. Result Hooks
 export function useResults(studentId: string) {
   return useQuery({
     queryKey: ['results', studentId],
@@ -84,12 +132,23 @@ export function useResults(studentId: string) {
   })
 }
 
-// 5. Announcement Hooks
+// 6. Announcement Hooks
 export function useAnnouncements(userId?: string) {
   return useQuery({
     queryKey: ['announcements', userId],
     queryFn: () => announcementService.getAnnouncements(userId),
     staleTime: 1000 * 60 * 5,
+  })
+}
+
+export function useCreateAnnouncement() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (data: Parameters<typeof announcementService.createAnnouncement>[0]) =>
+      announcementService.createAnnouncement(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['announcements'] })
+    },
   })
 }
 
@@ -104,12 +163,23 @@ export function useMarkAnnouncementRead() {
   })
 }
 
-// 6. Event Hooks
+// 7. Event Hooks
 export function useEvents(studentId?: string) {
   return useQuery({
     queryKey: ['events', studentId],
     queryFn: () => eventService.getEvents(studentId),
     staleTime: 1000 * 60 * 5,
+  })
+}
+
+export function useCreateEvent() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (data: Parameters<typeof eventService.createEvent>[0]) =>
+      eventService.createEvent(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['events'] })
+    },
   })
 }
 
@@ -135,12 +205,23 @@ export function useCancelEventRegistration() {
   })
 }
 
-// 7. Workshop Hooks
+// 8. Workshop Hooks
 export function useWorkshops(studentId?: string) {
   return useQuery({
     queryKey: ['workshops', studentId],
     queryFn: () => workshopService.getWorkshops(studentId),
     staleTime: 1000 * 60 * 5,
+  })
+}
+
+export function useCreateWorkshop() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (data: Parameters<typeof workshopService.createWorkshop>[0]) =>
+      workshopService.createWorkshop(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['workshops'] })
+    },
   })
 }
 
@@ -166,7 +247,7 @@ export function useCancelWorkshopRegistration() {
   })
 }
 
-// 8. Activities Hooks
+// 9. Activities Hooks
 export function useActivities(studentId: string) {
   return useQuery({
     queryKey: ['activities', studentId],
@@ -186,7 +267,7 @@ export function useAddActivity() {
   })
 }
 
-// 9. Messages Hooks
+// 10. Messages Hooks
 export function useConversations(userId: string) {
   return useQuery({
     queryKey: ['conversations', userId],
@@ -203,7 +284,7 @@ export function useMessages(conversationId: string) {
   })
 }
 
-// 10. Placements Hooks
+// 11. Placements Hooks
 export function usePlacements(studentCgpa?: number, studentId?: string) {
   return useQuery({
     queryKey: ['placements', studentCgpa, studentId],
@@ -212,11 +293,29 @@ export function usePlacements(studentCgpa?: number, studentId?: string) {
   })
 }
 
+export function useCreatePlacement() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (data: Parameters<typeof placementService.createPlacement>[0]) =>
+      placementService.createPlacement(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['placements'] })
+    },
+  })
+}
+
 export function useApplyPlacement() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ placementId, studentId }: { placementId: string; studentId: string }) =>
-      placementService.applyForPlacement(placementId, studentId),
+    mutationFn: ({
+      placementId,
+      studentId,
+      resumeUrl,
+    }: {
+      placementId: string
+      studentId: string
+      resumeUrl?: string
+    }) => placementService.applyForPlacement(placementId, studentId, resumeUrl),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['placements'] })
     },
@@ -234,7 +333,7 @@ export function useWithdrawPlacement() {
   })
 }
 
-// 11. Notification Hooks
+// 12. Notification Hooks
 export function useNotifications(userId?: string) {
   return useQuery({
     queryKey: ['notifications', userId],
@@ -243,7 +342,7 @@ export function useNotifications(userId?: string) {
   })
 }
 
-// 12. Admin Metrics Hook
+// 13. Admin Metrics Hook
 export function useAdminMetrics() {
   return useQuery({
     queryKey: ['adminMetrics'],

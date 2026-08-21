@@ -51,6 +51,79 @@ export const eventService = {
     }
   },
 
+  /**
+   * Creates an event (Staff, Admin, Faculty)
+   */
+  async createEvent(data: {
+    title: string
+    description: string
+    category: string
+    venue: string
+    organizer: string
+    event_date: string
+    event_time: string
+    capacity?: number
+    registration_deadline?: string
+    banner_url?: string
+  }): Promise<Event | null> {
+    if (!isSupabaseConfigured()) {
+      const newE: Event = {
+        id: 'event-' + Date.now(),
+        title: data.title,
+        description: data.description,
+        event_date: data.event_date,
+        event_time: data.event_time,
+        venue: data.venue,
+        organizer: data.organizer,
+        category: data.category,
+        capacity: data.capacity || 100,
+        registration_deadline: data.registration_deadline,
+        banner_url: data.banner_url,
+        created_at: new Date().toISOString(),
+      }
+      MOCK_EVENTS.unshift(newE)
+      return newE
+    }
+
+    try {
+      const { data: inserted, error } = await (supabase
+        .from('events') as any)
+        .insert({
+          title: data.title,
+          description: data.description,
+          category: data.category,
+          venue: data.venue,
+          organizer: data.organizer,
+          event_date: data.event_date,
+          start_time: data.event_time,
+          capacity: data.capacity || 100,
+          registration_deadline: data.registration_deadline || null,
+          banner_url: data.banner_url || null,
+        })
+        .select('*')
+        .single()
+
+      if (error || !inserted) return null
+
+      return {
+        id: inserted.id,
+        title: inserted.title,
+        description: inserted.description,
+        event_date: inserted.event_date,
+        event_time: inserted.start_time,
+        venue: inserted.venue,
+        organizer: inserted.organizer,
+        category: inserted.category,
+        capacity: inserted.capacity,
+        registration_deadline: inserted.registration_deadline,
+        banner_url: inserted.banner_url,
+        created_at: inserted.created_at,
+      }
+    } catch {
+      return null
+    }
+  },
+
   async registerForEvent(eventId: string, studentId: string): Promise<{ success: boolean; error?: string }> {
     if (!isSupabaseConfigured()) return { success: true }
 

@@ -63,7 +63,10 @@ export const placementService = {
     }
   },
 
-  async applyForPlacement(placementId: string, studentId: string): Promise<boolean> {
+  /**
+   * Applies for a placement drive with resume upload
+   */
+  async applyForPlacement(placementId: string, studentId: string, resumeUrl?: string): Promise<boolean> {
     if (!isSupabaseConfigured()) return true
 
     try {
@@ -72,6 +75,7 @@ export const placementService = {
         .upsert({
           placement_id: placementId,
           student_id: studentId,
+          resume_url: resumeUrl || null,
           status: 'applied',
           applied_at: new Date().toISOString(),
         })
@@ -79,6 +83,135 @@ export const placementService = {
       return !error
     } catch {
       return false
+    }
+  },
+
+  /**
+   * Posts a new placement drive (Placement Officer & Admin)
+   */
+  async createPlacement(data: {
+    company_name: string
+    role: string
+    package_lpa: number
+    minimum_cgpa: number
+    maximum_backlogs: number
+    location: string
+    work_mode: string
+    description: string
+    application_deadline: string
+    required_skills: string[]
+    eligible_departments?: string[]
+  }): Promise<Placement | null> {
+    if (!isSupabaseConfigured()) {
+      const newP: Placement = {
+        id: 'placement-' + Date.now(),
+        company_id: 'comp-' + Date.now(),
+        role: data.role,
+        package_lpa: data.package_lpa,
+        location: data.location,
+        work_mode: data.work_mode as any,
+        description: data.description,
+        eligibility_criteria: {
+          min_cgpa: data.minimum_cgpa,
+          max_backlogs: data.maximum_backlogs,
+          departments: data.eligible_departments || ['CSE', 'ECE'],
+          courses: ['BTECH-CSE', 'BTECH-ECE'],
+          semesters: [5, 6, 7, 8],
+        },
+        required_skills: data.required_skills,
+        application_deadline: data.application_deadline,
+        created_at: new Date().toISOString(),
+        company: {
+          id: 'comp-new',
+          name: data.company_name,
+          industry: 'Technology',
+        },
+      }
+      MOCK_PLACEMENTS.unshift(newP)
+      return newP
+    }
+
+    try {
+      // 1. Check or insert company
+      let companyId: string | null = null
+      const { data: existingComp } = await (supabase
+        .from('companies') as any)
+        .select('id')
+        .ilike('name', data.company_name)
+        .maybeSingle()
+
+      if (existingComp) {
+        companyId = existingComp.id
+      } else {
+        const { data: newComp, error: compErr } = await (supabase
+          .from('companies') as any)
+          .insert({
+            name: data.company_name,
+            description: `${data.company_name} campus hiring`,
+          })
+          .select('id')
+          .single()
+
+        if (!compErr && newComp) {
+          companyId = newComp.id
+        }
+      }
+
+      if (!companyId) {
+        // Fallback default company
+        const { data: anyComp } = await (supabase.from('companies') as any).select('id').limit(1).single()
+        companyId = anyComp?.id
+      }
+
+      const { data: inserted, error } = await (supabase
+        .from('placements') as any)
+        .insert({
+          company_id: companyId,
+          role: data.role,
+          package: data.package_lpa,
+          minimum_cgpa: data.minimum_cgpa,
+          maximum_backlogs: data.maximum_backlogs,
+          location: data.location,
+          work_mode: data.work_mode,
+          description: data.description,
+          application_deadline: data.application_deadline,
+          required_skills: data.required_skills,
+          eligible_departments: data.eligible_departments || ['CSE', 'ECE'],
+        })
+        .select(`
+          *,
+          company:companies(*)
+        `)
+        .single()
+
+      if (error || !inserted) {
+        console.error('Error creating placement:', error)
+        return null
+      }
+
+      return {
+        id: inserted.id,
+        company_id: inserted.company_id,
+        role: inserted.role,
+        package_lpa: Number(inserted.package),
+        location: inserted.location,
+        work_mode: inserted.work_mode,
+        description: inserted.description,
+        eligibility_criteria: {
+          min_cgpa: Number(inserted.minimum_cgpa),
+          max_backlogs: inserted.maximum_backlogs || 0,
+          departments: inserted.eligible_departments || [],
+          courses: ['BTECH-CSE', 'BTECH-ECE'],
+          semesters: [5, 6, 7, 8],
+        },
+        required_skills: inserted.required_skills || [],
+        application_deadline: inserted.application_deadline,
+        created_at: inserted.created_at,
+        company: inserted.company,
+      }
+    } catch (err) {
+      console.error('Error in createPlacement:', err)
+      return null
     }
   },
 

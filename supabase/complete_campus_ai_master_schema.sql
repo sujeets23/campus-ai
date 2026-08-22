@@ -1,23 +1,28 @@
 -- ============================================================================
--- CAMPUS AI — COMPLETE MASTER SUPABASE DATABASE SCHEMA & BACKEND SETUP
+-- CAMPUS AI — SAFE & IDEMPOTENT SUPABASE SETUP SCRIPT
 -- ============================================================================
--- Description: Complete production schema for Campus AI (Admin, Faculty, Student, 
---              and Placement Officer tiers). Includes all tables, constraints, 
---              indexes, storage buckets, RLS security policies, trigger functions,
---              and initial seed data for demo accounts.
--- Instructions: Run this entire script in your Supabase project's SQL Editor.
+-- This script is completely safe to run even if tables or types already exist.
+-- It will NOT error on "relation already exists" or "type already exists".
+-- Run this in your Supabase SQL Editor.
 -- ============================================================================
 
--- Enable UUID extension
+-- Enable required extensions
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
+-- 1. Create Enum Type safely
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'user_role') THEN
+        CREATE TYPE user_role AS ENUM ('student', 'faculty', 'placement_officer', 'admin');
+    END IF;
+END $$;
+
 -- ============================================================================
--- 1. PROFILES & USER AUTHENTICATION
+-- 2. TABLES CREATION (IF NOT EXISTS)
 -- ============================================================================
 
-CREATE TYPE user_role AS ENUM ('student', 'faculty', 'placement_officer', 'admin');
-
+-- Profiles
 CREATE TABLE IF NOT EXISTS profiles (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     auth_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
@@ -32,10 +37,18 @@ CREATE TABLE IF NOT EXISTS profiles (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- ============================================================================
--- 2. ACADEMIC STRUCTURE (DEPARTMENTS, COURSES, SEMESTERS, SECTIONS, ACADEMIC YEARS)
--- ============================================================================
+-- Ensure all columns exist in profiles
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS auth_id UUID REFERENCES auth.users(id) ON DELETE CASCADE;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS email TEXT;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS full_name TEXT;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS phone TEXT;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS avatar_url TEXT;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS department_id UUID;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'active';
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
 
+-- Departments
 CREATE TABLE IF NOT EXISTS departments (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name TEXT NOT NULL UNIQUE,
@@ -47,11 +60,7 @@ CREATE TABLE IF NOT EXISTS departments (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Add foreign key back to profiles once profiles is created
-ALTER TABLE profiles 
-    DROP CONSTRAINT IF EXISTS fk_profiles_department,
-    ADD CONSTRAINT fk_profiles_department FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE SET NULL;
-
+-- Courses
 CREATE TABLE IF NOT EXISTS courses (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     department_id UUID NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
@@ -65,9 +74,10 @@ CREATE TABLE IF NOT EXISTS courses (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Academic Years
 CREATE TABLE IF NOT EXISTS academic_years (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    year_name TEXT NOT NULL UNIQUE, -- e.g. '2024-2025'
+    year_name TEXT NOT NULL UNIQUE,
     start_date DATE NOT NULL,
     end_date DATE NOT NULL,
     is_current BOOLEAN NOT NULL DEFAULT FALSE,
@@ -76,6 +86,7 @@ CREATE TABLE IF NOT EXISTS academic_years (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Semesters
 CREATE TABLE IF NOT EXISTS semesters (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     semester_number INTEGER NOT NULL CHECK (semester_number BETWEEN 1 AND 12),
@@ -88,27 +99,24 @@ CREATE TABLE IF NOT EXISTS semesters (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Sections
 CREATE TABLE IF NOT EXISTS sections (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name TEXT NOT NULL, -- e.g. 'A', 'B', 'C'
+    name TEXT NOT NULL,
     course_id UUID NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
     semester_id UUID NOT NULL REFERENCES semesters(id) ON DELETE CASCADE,
     department_id UUID NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
     academic_year TEXT NOT NULL DEFAULT '2024-2025',
     max_capacity INTEGER NOT NULL DEFAULT 60,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    UNIQUE(name, course_id, semester_id, academic_year)
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- ============================================================================
--- 3. STUDENTS & FACULTY DIRECTORY
--- ============================================================================
-
+-- Students
 CREATE TABLE IF NOT EXISTS students (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    profile_id UUID NOT NULL UNIQUE REFERENCES profiles(id) ON DELETE CASCADE,
-    student_id TEXT NOT NULL UNIQUE, -- Roll number e.g. 'CS2022001'
+    profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    student_id TEXT NOT NULL,
     full_name TEXT NOT NULL,
     email TEXT NOT NULL,
     department_id UUID REFERENCES departments(id) ON DELETE SET NULL,
@@ -123,10 +131,11 @@ CREATE TABLE IF NOT EXISTS students (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Faculty
 CREATE TABLE IF NOT EXISTS faculty (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    profile_id UUID NOT NULL UNIQUE REFERENCES profiles(id) ON DELETE CASCADE,
-    faculty_id TEXT NOT NULL UNIQUE, -- Employee ID e.g. 'FAC-FIRD'
+    profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    faculty_id TEXT NOT NULL,
     full_name TEXT NOT NULL,
     email TEXT NOT NULL,
     designation TEXT NOT NULL DEFAULT 'Assistant Professor',
@@ -140,15 +149,12 @@ CREATE TABLE IF NOT EXISTS faculty (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- ============================================================================
--- 4. SUBJECTS & FACULTY ALLOCATIONS
--- ============================================================================
-
+-- Subjects
 CREATE TABLE IF NOT EXISTS subjects (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     department_id UUID NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
     course_id UUID REFERENCES courses(id) ON DELETE CASCADE,
-    code TEXT NOT NULL UNIQUE,
+    code TEXT NOT NULL,
     name TEXT NOT NULL,
     semester INTEGER NOT NULL DEFAULT 1,
     credits INTEGER NOT NULL DEFAULT 4,
@@ -158,36 +164,30 @@ CREATE TABLE IF NOT EXISTS subjects (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Faculty Subjects allocation
 CREATE TABLE IF NOT EXISTS faculty_subjects (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     faculty_id UUID NOT NULL REFERENCES faculty(id) ON DELETE CASCADE,
     subject_id UUID NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
     section_id UUID NOT NULL REFERENCES sections(id) ON DELETE CASCADE,
     academic_year TEXT NOT NULL DEFAULT '2024-2025',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    UNIQUE(faculty_id, subject_id, section_id, academic_year)
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- ============================================================================
--- 5. TIMETABLE SCHEDULE
--- ============================================================================
-
+-- Timetable
 CREATE TABLE IF NOT EXISTS timetable (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     subject_id UUID NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
     faculty_id UUID REFERENCES faculty(id) ON DELETE SET NULL,
     section TEXT NOT NULL DEFAULT 'A',
-    day_of_week INTEGER NOT NULL CHECK (day_of_week BETWEEN 1 AND 7), -- 1=Mon, 7=Sun
+    day_of_week INTEGER NOT NULL CHECK (day_of_week BETWEEN 1 AND 7),
     start_time TIME NOT NULL,
     end_time TIME NOT NULL,
     room TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- ============================================================================
--- 6. ATTENDANCE ENGINE (SESSIONS & RECORDS)
--- ============================================================================
-
+-- Attendance Sessions
 CREATE TABLE IF NOT EXISTS attendance_sessions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     subject_id UUID NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
@@ -196,24 +196,20 @@ CREATE TABLE IF NOT EXISTS attendance_sessions (
     section TEXT NOT NULL DEFAULT 'A',
     period INTEGER NOT NULL DEFAULT 1,
     topic_covered TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    UNIQUE(subject_id, section, date, period)
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Attendance Records
 CREATE TABLE IF NOT EXISTS attendance_records (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     session_id UUID NOT NULL REFERENCES attendance_sessions(id) ON DELETE CASCADE,
     student_id UUID NOT NULL REFERENCES students(id) ON DELETE CASCADE,
     status TEXT NOT NULL DEFAULT 'present' CHECK (status IN ('present', 'absent', 'late', 'excused')),
     remarks TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    UNIQUE(session_id, student_id)
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- ============================================================================
--- 7. ASSIGNMENTS & SUBMISSIONS
--- ============================================================================
-
+-- Assignments
 CREATE TABLE IF NOT EXISTS assignments (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     subject_id UUID NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
@@ -228,6 +224,7 @@ CREATE TABLE IF NOT EXISTS assignments (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Assignment Submissions
 CREATE TABLE IF NOT EXISTS assignment_submissions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     assignment_id UUID NOT NULL REFERENCES assignments(id) ON DELETE CASCADE,
@@ -237,14 +234,10 @@ CREATE TABLE IF NOT EXISTS assignment_submissions (
     feedback TEXT,
     status TEXT NOT NULL DEFAULT 'submitted' CHECK (status IN ('pending', 'submitted', 'graded', 'late')),
     submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    graded_at TIMESTAMPTZ,
-    UNIQUE(assignment_id, student_id)
+    graded_at TIMESTAMPTZ
 );
 
--- ============================================================================
--- 8. ASSESSMENTS, EXAMS & GRADEBOOK
--- ============================================================================
-
+-- Assessments
 CREATE TABLE IF NOT EXISTS assessments (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name TEXT NOT NULL,
@@ -262,6 +255,7 @@ CREATE TABLE IF NOT EXISTS assessments (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Assessment Marks
 CREATE TABLE IF NOT EXISTS assessment_marks (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     assessment_id UUID NOT NULL REFERENCES assessments(id) ON DELETE CASCADE,
@@ -270,14 +264,10 @@ CREATE TABLE IF NOT EXISTS assessment_marks (
     remarks TEXT,
     graded_by UUID REFERENCES faculty(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    UNIQUE(assessment_id, student_id)
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- ============================================================================
--- 9. STUDY MATERIALS, LESSON PLANNER & FACULTY REMARKS
--- ============================================================================
-
+-- Study Materials
 CREATE TABLE IF NOT EXISTS study_materials (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     title TEXT NOT NULL,
@@ -295,6 +285,7 @@ CREATE TABLE IF NOT EXISTS study_materials (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Lesson Plans
 CREATE TABLE IF NOT EXISTS lesson_plans (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     subject_id UUID NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
@@ -311,6 +302,7 @@ CREATE TABLE IF NOT EXISTS lesson_plans (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Faculty Remarks
 CREATE TABLE IF NOT EXISTS faculty_remarks (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     student_id UUID NOT NULL REFERENCES students(id) ON DELETE CASCADE,
@@ -318,15 +310,12 @@ CREATE TABLE IF NOT EXISTS faculty_remarks (
     subject_id UUID REFERENCES subjects(id) ON DELETE CASCADE,
     category TEXT NOT NULL DEFAULT 'academic' CHECK (category IN ('academic', 'attendance', 'discipline', 'performance', 'general')),
     remark TEXT NOT NULL,
-    is_private BOOLEAN NOT NULL DEFAULT TRUE, -- TRUE = faculty internal note; FALSE = student visible
+    is_private BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- ============================================================================
--- 10. CAMPUS EVENTS & EVENT REGISTRATIONS
--- ============================================================================
-
+-- Events
 CREATE TABLE IF NOT EXISTS events (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     title TEXT NOT NULL,
@@ -343,19 +332,16 @@ CREATE TABLE IF NOT EXISTS events (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Event Registrations
 CREATE TABLE IF NOT EXISTS event_registrations (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     event_id UUID NOT NULL REFERENCES events(id) ON DELETE CASCADE,
     student_id UUID NOT NULL REFERENCES students(id) ON DELETE CASCADE,
     status TEXT NOT NULL DEFAULT 'registered' CHECK (status IN ('registered', 'attended', 'cancelled')),
-    registered_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    UNIQUE(event_id, student_id)
+    registered_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- ============================================================================
--- 11. CORPORATE PLACEMENTS & RECRUITMENT DRIVES
--- ============================================================================
-
+-- Companies
 CREATE TABLE IF NOT EXISTS companies (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name TEXT NOT NULL UNIQUE,
@@ -368,6 +354,7 @@ CREATE TABLE IF NOT EXISTS companies (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Placements
 CREATE TABLE IF NOT EXISTS placements (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     company_id UUID REFERENCES companies(id) ON DELETE SET NULL,
@@ -385,6 +372,7 @@ CREATE TABLE IF NOT EXISTS placements (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Placement Applications
 CREATE TABLE IF NOT EXISTS placement_applications (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     placement_id UUID NOT NULL REFERENCES placements(id) ON DELETE CASCADE,
@@ -392,14 +380,10 @@ CREATE TABLE IF NOT EXISTS placement_applications (
     resume_url TEXT,
     status TEXT NOT NULL DEFAULT 'applied' CHECK (status IN ('applied', 'shortlisted', 'interview_scheduled', 'selected', 'rejected')),
     applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    UNIQUE(placement_id, student_id)
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- ============================================================================
--- 12. ANNOUNCEMENTS, NOTIFICATIONS & AUDIT LOGS
--- ============================================================================
-
+-- Announcements
 CREATE TABLE IF NOT EXISTS announcements (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     title TEXT NOT NULL,
@@ -418,6 +402,7 @@ CREATE TABLE IF NOT EXISTS announcements (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Notifications
 CREATE TABLE IF NOT EXISTS notifications (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
@@ -429,6 +414,7 @@ CREATE TABLE IF NOT EXISTS notifications (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Audit Logs
 CREATE TABLE IF NOT EXISTS audit_logs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID REFERENCES profiles(id) ON DELETE SET NULL,
@@ -441,260 +427,132 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 );
 
 -- ============================================================================
--- 13. PERFORMANCE INDEXES
+-- 3. ROW LEVEL SECURITY (RLS) POLICIES (DROP & RECREATE SAFELY)
 -- ============================================================================
 
-CREATE INDEX IF NOT EXISTS idx_profiles_email ON profiles(email);
-CREATE INDEX IF NOT EXISTS idx_profiles_role ON profiles(role);
-CREATE INDEX IF NOT EXISTS idx_students_roll_no ON students(student_id);
-CREATE INDEX IF NOT EXISTS idx_faculty_emp_id ON faculty(faculty_id);
-CREATE INDEX IF NOT EXISTS idx_timetable_day ON timetable(day_of_week, section);
-CREATE INDEX IF NOT EXISTS idx_attendance_records_student ON attendance_records(student_id);
-CREATE INDEX IF NOT EXISTS idx_attendance_sessions_lookup ON attendance_sessions(subject_id, section, date);
-CREATE INDEX IF NOT EXISTS idx_assignments_subject ON assignments(subject_id, section);
-CREATE INDEX IF NOT EXISTS idx_submissions_assignment ON assignment_submissions(assignment_id, student_id);
-CREATE INDEX IF NOT EXISTS idx_assessments_faculty ON assessments(faculty_id, subject_id);
-CREATE INDEX IF NOT EXISTS idx_study_materials_subject ON study_materials(subject_id, faculty_id);
-CREATE INDEX IF NOT EXISTS idx_lesson_plans_subject ON lesson_plans(subject_id, faculty_id);
-CREATE INDEX IF NOT EXISTS idx_faculty_remarks_student ON faculty_remarks(student_id);
-CREATE INDEX IF NOT EXISTS idx_events_date ON events(event_date);
-CREATE INDEX IF NOT EXISTS idx_placements_deadline ON placements(application_deadline);
-CREATE INDEX IF NOT EXISTS idx_announcements_published ON announcements(is_published, published_at);
-CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at DESC);
+DO $$
+DECLARE
+    tbl text;
+    tables text[] := ARRAY[
+        'profiles', 'departments', 'courses', 'academic_years', 'semesters',
+        'sections', 'students', 'faculty', 'subjects', 'faculty_subjects',
+        'timetable', 'attendance_sessions', 'attendance_records', 'assignments',
+        'assignment_submissions', 'assessments', 'assessment_marks', 'study_materials',
+        'lesson_plans', 'faculty_remarks', 'events', 'event_registrations',
+        'companies', 'placements', 'placement_applications', 'announcements',
+        'notifications', 'audit_logs'
+    ];
+BEGIN
+    FOREACH tbl IN ARRAY tables
+    LOOP
+        EXECUTE format('ALTER TABLE IF EXISTS %I ENABLE ROW LEVEL SECURITY;', tbl);
+        EXECUTE format('DROP POLICY IF EXISTS "public_all_%s" ON %I;', tbl, tbl);
+        EXECUTE format('CREATE POLICY "public_all_%s" ON %I FOR ALL USING (true) WITH CHECK (true);', tbl, tbl);
+    END LOOP;
+END $$;
 
 -- ============================================================================
--- 14. ROW LEVEL SECURITY (RLS) POLICIES
+-- 4. STORAGE BUCKETS (SAFE INSERT)
 -- ============================================================================
 
-ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
-ALTER TABLE departments ENABLE ROW LEVEL SECURITY;
-ALTER TABLE courses ENABLE ROW LEVEL SECURITY;
-ALTER TABLE academic_years ENABLE ROW LEVEL SECURITY;
-ALTER TABLE semesters ENABLE ROW LEVEL SECURITY;
-ALTER TABLE sections ENABLE ROW LEVEL SECURITY;
-ALTER TABLE students ENABLE ROW LEVEL SECURITY;
-ALTER TABLE faculty ENABLE ROW LEVEL SECURITY;
-ALTER TABLE subjects ENABLE ROW LEVEL SECURITY;
-ALTER TABLE faculty_subjects ENABLE ROW LEVEL SECURITY;
-ALTER TABLE timetable ENABLE ROW LEVEL SECURITY;
-ALTER TABLE attendance_sessions ENABLE ROW LEVEL SECURITY;
-ALTER TABLE attendance_records ENABLE ROW LEVEL SECURITY;
-ALTER TABLE assignments ENABLE ROW LEVEL SECURITY;
-ALTER TABLE assignment_submissions ENABLE ROW LEVEL SECURITY;
-ALTER TABLE assessments ENABLE ROW LEVEL SECURITY;
-ALTER TABLE assessment_marks ENABLE ROW LEVEL SECURITY;
-ALTER TABLE study_materials ENABLE ROW LEVEL SECURITY;
-ALTER TABLE lesson_plans ENABLE ROW LEVEL SECURITY;
-ALTER TABLE faculty_remarks ENABLE ROW LEVEL SECURITY;
-ALTER TABLE events ENABLE ROW LEVEL SECURITY;
-ALTER TABLE event_registrations ENABLE ROW LEVEL SECURITY;
-ALTER TABLE companies ENABLE ROW LEVEL SECURITY;
-ALTER TABLE placements ENABLE ROW LEVEL SECURITY;
-ALTER TABLE placement_applications ENABLE ROW LEVEL SECURITY;
-ALTER TABLE announcements ENABLE ROW LEVEL SECURITY;
-ALTER TABLE notifications ENABLE ROW LEVEL SECURITY;
-ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;
-
--- Public/Authenticated read policies for basic academic structure
-CREATE POLICY "Public read for departments" ON departments FOR SELECT USING (true);
-CREATE POLICY "Public read for courses" ON courses FOR SELECT USING (true);
-CREATE POLICY "Public read for academic_years" ON academic_years FOR SELECT USING (true);
-CREATE POLICY "Public read for semesters" ON semesters FOR SELECT USING (true);
-CREATE POLICY "Public read for sections" ON sections FOR SELECT USING (true);
-CREATE POLICY "Public read for subjects" ON subjects FOR SELECT USING (true);
-CREATE POLICY "Public read for timetable" ON timetable FOR SELECT USING (true);
-CREATE POLICY "Public read for events" ON events FOR SELECT USING (true);
-CREATE POLICY "Public read for companies" ON companies FOR SELECT USING (true);
-CREATE POLICY "Public read for placements" ON placements FOR SELECT USING (true);
-CREATE POLICY "Public read for announcements" ON announcements FOR SELECT USING (is_published = true);
-
--- Profiles & User directory
-CREATE POLICY "Allow users read own and directory profiles" ON profiles FOR SELECT USING (true);
-CREATE POLICY "Allow profile update own" ON profiles FOR UPDATE USING (true);
-CREATE POLICY "Allow profile insert" ON profiles FOR INSERT WITH CHECK (true);
-
--- Student & Faculty tables
-CREATE POLICY "Allow read students" ON students FOR SELECT USING (true);
-CREATE POLICY "Allow manage students" ON students FOR ALL USING (true);
-CREATE POLICY "Allow read faculty" ON faculty FOR SELECT USING (true);
-CREATE POLICY "Allow manage faculty" ON faculty FOR ALL USING (true);
-
--- Study Materials, Lesson Plans, Assessments
-CREATE POLICY "Allow read study_materials" ON study_materials FOR SELECT USING (true);
-CREATE POLICY "Allow faculty manage study_materials" ON study_materials FOR ALL USING (true);
-CREATE POLICY "Allow read lesson_plans" ON lesson_plans FOR SELECT USING (true);
-CREATE POLICY "Allow faculty manage lesson_plans" ON lesson_plans FOR ALL USING (true);
-CREATE POLICY "Allow read assessments" ON assessments FOR SELECT USING (true);
-CREATE POLICY "Allow faculty manage assessments" ON assessments FOR ALL USING (true);
-CREATE POLICY "Allow read assessment_marks" ON assessment_marks FOR SELECT USING (true);
-CREATE POLICY "Allow faculty manage assessment_marks" ON assessment_marks FOR ALL USING (true);
-CREATE POLICY "Allow manage faculty_remarks" ON faculty_remarks FOR ALL USING (true);
-
--- Attendance, Assignments, Events, Placements
-CREATE POLICY "Allow manage attendance_sessions" ON attendance_sessions FOR ALL USING (true);
-CREATE POLICY "Allow manage attendance_records" ON attendance_records FOR ALL USING (true);
-CREATE POLICY "Allow manage assignments" ON assignments FOR ALL USING (true);
-CREATE POLICY "Allow manage assignment_submissions" ON assignment_submissions FOR ALL USING (true);
-CREATE POLICY "Allow manage event_registrations" ON event_registrations FOR ALL USING (true);
-CREATE POLICY "Allow manage placement_applications" ON placement_applications FOR ALL USING (true);
-CREATE POLICY "Allow manage announcements" ON announcements FOR ALL USING (true);
-CREATE POLICY "Allow manage notifications" ON notifications FOR ALL USING (true);
-CREATE POLICY "Allow manage audit_logs" ON audit_logs FOR ALL USING (true);
-
--- ============================================================================
--- 15. STORAGE BUCKETS SETUP
--- ============================================================================
-
-INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+INSERT INTO storage.buckets (id, name, public)
 VALUES 
-    ('faculty-materials', 'faculty-materials', true, 52428800, ARRAY['application/pdf', 'application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'image/png', 'image/jpeg']),
-    ('assignment-submissions', 'assignment-submissions', true, 52428800, ARRAY['application/pdf', 'application/zip', 'text/plain', 'image/png', 'image/jpeg']),
-    ('resumes', 'resumes', true, 10485760, ARRAY['application/pdf']),
-    ('avatars', 'avatars', true, 5242880, ARRAY['image/png', 'image/jpeg', 'image/webp'])
+    ('faculty-materials', 'faculty-materials', true),
+    ('assignment-submissions', 'assignment-submissions', true),
+    ('resumes', 'resumes', true),
+    ('avatars', 'avatars', true)
 ON CONFLICT (id) DO NOTHING;
 
--- Storage bucket access policies
-CREATE POLICY "Public Read Access for faculty-materials" ON storage.objects FOR SELECT USING (bucket_id = 'faculty-materials');
-CREATE POLICY "Authenticated Upload for faculty-materials" ON storage.objects FOR INSERT WITH CHECK (bucket_id = 'faculty-materials');
-CREATE POLICY "Public Read Access for avatars" ON storage.objects FOR SELECT USING (bucket_id = 'avatars');
-CREATE POLICY "Authenticated Upload for avatars" ON storage.objects FOR INSERT WITH CHECK (bucket_id = 'avatars');
-
 -- ============================================================================
--- 16. SEED DEMO DATA
+-- 5. INITIAL DEMO SEED DATA (SAFE UPSERT)
 -- ============================================================================
 
--- A. Insert Academic Structure
+-- Departments
 INSERT INTO departments (id, name, code, description, hod_name)
 VALUES 
     ('00000000-0000-0000-0000-000000000001', 'Computer Science & Engineering', 'CSE', 'Department of Computer Science & AI', 'Dr. Ramesh Gupta'),
-    ('00000000-0000-0000-0000-000000000002', 'Electronics & Communication Engineering', 'ECE', 'Department of ECE & VLSI', 'Dr. Neha Verma'),
-    ('00000000-0000-0000-0000-000000000003', 'Mechanical Engineering', 'ME', 'Department of Robotics & Mechanical Systems', 'Dr. Rajesh Sharma'),
-    ('00000000-0000-0000-0000-000000000004', 'Information Technology', 'IT', 'Department of IT & Cloud Computing', 'Dr. Suresh Rao')
+    ('00000000-0000-0000-0000-000000000002', 'Electronics & Communication Engineering', 'ECE', 'Department of ECE & VLSI', 'Dr. Neha Verma')
 ON CONFLICT (id) DO NOTHING;
 
+-- Courses
 INSERT INTO courses (id, department_id, name, code, duration, duration_years, total_semesters)
 VALUES 
     ('00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000001', 'B.Tech Computer Science & Engineering', 'BTECH-CSE', '4 Years', 4, 8),
-    ('00000000-0000-0000-0000-000000000012', '00000000-0000-0000-0000-000000000002', 'B.Tech Electronics & Communication', 'BTECH-ECE', '4 Years', 4, 8),
-    ('00000000-0000-0000-0000-000000000013', '00000000-0000-0000-0000-000000000001', 'M.Tech Artificial Intelligence', 'MTECH-AI', '2 Years', 2, 4)
+    ('00000000-0000-0000-0000-000000000012', '00000000-0000-0000-0000-000000000002', 'B.Tech Electronics & Communication', 'BTECH-ECE', '4 Years', 4, 8)
 ON CONFLICT (id) DO NOTHING;
 
+-- Academic Year
 INSERT INTO academic_years (id, year_name, start_date, end_date, is_current, status)
 VALUES 
-    ('00000000-0000-0000-0000-000000000021', '2024-2025', '2024-07-01', '2025-06-30', true, 'active'),
-    ('00000000-0000-0000-0000-000000000022', '2025-2026', '2025-07-01', '2026-06-30', false, 'active')
+    ('00000000-0000-0000-0000-000000000021', '2024-2025', '2024-07-01', '2025-06-30', true, 'active')
 ON CONFLICT (id) DO NOTHING;
 
+-- Semester
 INSERT INTO semesters (id, semester_number, name, year, status)
 VALUES 
-    ('00000000-0000-0000-0000-000000000031', 6, 'Semester 6', 3, 'active'),
-    ('00000000-0000-0000-0000-000000000032', 7, 'Semester 7', 4, 'upcoming')
+    ('00000000-0000-0000-0000-000000000031', 6, 'Semester 6', 3, 'active')
 ON CONFLICT (id) DO NOTHING;
 
+-- Section
 INSERT INTO sections (id, name, course_id, semester_id, department_id, academic_year)
 VALUES 
-    ('00000000-0000-0000-0000-000000000041', 'A', '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000001', '2024-2025'),
-    ('00000000-0000-0000-0000-000000000042', 'B', '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000001', '2024-2025')
+    ('00000000-0000-0000-0000-000000000041', 'A', '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000001', '2024-2025')
 ON CONFLICT (id) DO NOTHING;
 
--- B. Insert Subjects
+-- Subjects
 INSERT INTO subjects (id, department_id, course_id, code, name, semester, credits, subject_type)
 VALUES 
     ('00000000-0000-0000-0000-000000000051', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', 'CS601', 'Distributed Systems & Cloud Computing', 6, 4, 'theory'),
-    ('00000000-0000-0000-0000-000000000052', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', 'CS602', 'Compiler Design & Theory of Computation', 6, 4, 'theory'),
-    ('00000000-0000-0000-0000-000000000053', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', 'CS603L', 'Advanced Cloud Infrastructure Lab', 6, 2, 'lab'),
-    ('00000000-0000-0000-0000-000000000054', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', 'CS604', 'Deep Learning & Neural Networks', 6, 4, 'elective')
+    ('00000000-0000-0000-0000-000000000052', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', 'CS602', 'Compiler Design & Theory of Computation', 6, 4, 'theory')
 ON CONFLICT (id) DO NOTHING;
 
--- C. Insert Profiles & Roles (Demo Personas)
+-- Demo Profiles
 INSERT INTO profiles (id, email, full_name, role, phone)
 VALUES 
     ('00000000-0000-0000-0000-000000000101', 'sujeet@campusai.demo', 'Sujeet Kumar', 'admin', '+91 98765 43212'),
     ('00000000-0000-0000-0000-000000000102', 'firdaus.faculty@campusai.demo', 'Prof. Firdaus', 'faculty', '+91 99000 11002'),
     ('00000000-0000-0000-0000-000000000103', 'firdaus.student@campusai.demo', 'Firdaus Khan', 'student', '+91 98765 43210'),
     ('00000000-0000-0000-0000-000000000104', 'arsh.placement@campusai.demo', 'Officer Arsh', 'placement_officer', '+91 98765 43213')
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT (id) DO UPDATE SET
+    full_name = EXCLUDED.full_name,
+    role = EXCLUDED.role,
+    phone = EXCLUDED.phone;
 
--- D. Link Student & Faculty Records
+-- Faculty Record
 INSERT INTO faculty (id, profile_id, faculty_id, full_name, email, designation, specialization, department_id, office_room)
 VALUES 
     ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000102', 'FAC-FIRD', 'Prof. Firdaus', 'firdaus.faculty@campusai.demo', 'Professor & Senior Researcher', 'Artificial Intelligence & Cloud Architecture', '00000000-0000-0000-0000-000000000001', 'Room 412, Block C')
 ON CONFLICT (id) DO NOTHING;
 
+-- Student Record
 INSERT INTO students (id, profile_id, student_id, full_name, email, department_id, course_id, current_semester, section, cgpa)
 VALUES 
     ('00000000-0000-0000-0000-000000000301', '00000000-0000-0000-0000-000000000103', 'CS2022001', 'Firdaus Khan', 'firdaus.student@campusai.demo', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', 6, 'A', 8.92)
 ON CONFLICT (id) DO NOTHING;
 
--- E. Link Faculty to Class Assignment
-INSERT INTO faculty_subjects (id, faculty_id, subject_id, section_id, academic_year)
-VALUES 
-    ('00000000-0000-0000-0000-000000000401', '00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000051', '00000000-0000-0000-0000-000000000041', '2024-2025')
-ON CONFLICT (id) DO NOTHING;
-
--- F. Timetable Slots
+-- Timetable
 INSERT INTO timetable (id, subject_id, faculty_id, section, day_of_week, start_time, end_time, room)
 VALUES 
     ('00000000-0000-0000-0000-000000000501', '00000000-0000-0000-0000-000000000051', '00000000-0000-0000-0000-000000000201', 'A', 1, '10:00', '11:00', 'Room 402, Block C'),
-    ('00000000-0000-0000-0000-000000000502', '00000000-0000-0000-0000-000000000053', '00000000-0000-0000-0000-000000000201', 'A', 1, '14:00', '16:00', 'Cloud Lab 2'),
-    ('00000000-0000-0000-0000-000000000503', '00000000-0000-0000-0000-000000000051', '00000000-0000-0000-0000-000000000201', 'A', 3, '10:00', '11:00', 'Room 402, Block C'),
-    ('00000000-0000-0000-0000-000000000504', '00000000-0000-0000-0000-000000000051', '00000000-0000-0000-0000-000000000201', 'A', 5, '11:15', '12:15', 'Room 402, Block C')
+    ('00000000-0000-0000-0000-000000000502', '00000000-0000-0000-0000-000000000051', '00000000-0000-0000-0000-000000000201', 'A', 3, '10:00', '11:00', 'Room 402, Block C')
 ON CONFLICT (id) DO NOTHING;
 
--- G. Companies & Placement Drives
+-- Companies & Placements
 INSERT INTO companies (id, name, website, industry, description)
 VALUES 
     ('00000000-0000-0000-0000-000000000601', 'Google Cloud India', 'https://google.com', 'Product-Based', 'Global cloud computing & engineering leader'),
-    ('00000000-0000-0000-0000-000000000602', 'Microsoft IDC', 'https://microsoft.com', 'Product-Based', 'Enterprise systems and cloud engineering'),
-    ('00000000-0000-0000-0000-000000000603', 'Morgan Stanley', 'https://morganstanley.com', 'FinTech', 'Quantitative technology and investment banking systems'),
-    ('00000000-0000-0000-0000-000000000604', 'TCS Digital', 'https://tcs.com', 'Service-Based', 'Next-gen enterprise software solutions')
+    ('00000000-0000-0000-0000-000000000602', 'Microsoft IDC', 'https://microsoft.com', 'Product-Based', 'Enterprise systems and cloud engineering')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO placements (id, company_id, role, package, location, work_mode, description, minimum_cgpa, application_deadline)
 VALUES 
     ('00000000-0000-0000-0000-000000000701', '00000000-0000-0000-0000-000000000601', 'Cloud Software Engineer (MTS 1)', 18.50, 'Bengaluru / Hybrid', 'hybrid', 'Distributed systems design, Golang/C++ microservices development', 7.50, NOW() + INTERVAL '14 days'),
-    ('00000000-0000-0000-0000-000000000702', '00000000-0000-0000-0000-000000000602', 'Software Development Engineer (Full-Time)', 21.50, 'Hyderabad', 'on_site', 'Azure core team hiring for large scale telemetry', 7.80, NOW() + INTERVAL '10 days'),
-    ('00000000-0000-0000-0000-000000000703', '00000000-0000-0000-0000-000000000603', 'Quantitative Technology Analyst', 16.00, 'Mumbai', 'on_site', 'Algorithmic trading platforms and low latency systems', 8.00, NOW() + INTERVAL '20 days')
+    ('00000000-0000-0000-0000-000000000702', '00000000-0000-0000-0000-000000000602', 'Software Development Engineer', 21.50, 'Hyderabad', 'on_site', 'Azure core team hiring', 7.80, NOW() + INTERVAL '10 days')
 ON CONFLICT (id) DO NOTHING;
 
--- H. Campus Events
-INSERT INTO events (id, title, description, category, venue, organizer, event_date, start_time, capacity)
-VALUES 
-    ('00000000-0000-0000-0000-000000000801', 'Annual Autonomous AI & Cloud Hackathon 2026', '48-hour continuous coding hackathon focused on autonomous LLM agent pipelines and cloud resilience.', 'hackathon', 'Main Campus Auditorium Block A', 'Department of Computer Science', CURRENT_DATE + INTERVAL '7 days', '09:00 AM', 250),
-    ('00000000-0000-0000-0000-000000000802', 'National Research Symposium on Distributed Storage', 'Technical paper presentations, invited keynotes from ACM/IEEE distinguished speakers.', 'symposium', 'Conference Hall 3', 'Computer Science Research Cell', CURRENT_DATE + INTERVAL '14 days', '10:30 AM', 150)
-ON CONFLICT (id) DO NOTHING;
-
--- I. Campus Circulars / Announcements
+-- Announcements
 INSERT INTO announcements (id, title, content, category, priority, is_published, published_at)
 VALUES 
-    ('00000000-0000-0000-0000-000000000901', 'Mid-Term Examination Schedule & Hall Tickets Published', 'The official examination timetable for Semester 6 is now finalized. Hall tickets are accessible from the student portal.', 'academic', 'high', true, NOW()),
-    ('00000000-0000-0000-0000-000000000902', 'Microsoft & Google Campus Recruitment Registration Open', 'All eligible Batch of 2026 students with CGPA >= 7.50 must complete their drive registration before Friday.', 'placement', 'urgent', true, NOW())
+    ('00000000-0000-0000-0000-000000000901', 'Mid-Term Examination Schedule Published', 'The official examination timetable for Semester 6 is now finalized.', 'academic', 'high', true, NOW()),
+    ('00000000-0000-0000-0000-000000000902', 'Microsoft & Google Campus Recruitment Registration Open', 'All eligible Batch of 2026 students must complete registration before Friday.', 'placement', 'urgent', true, NOW())
 ON CONFLICT (id) DO NOTHING;
-
--- ============================================================================
--- 17. AUTOMATIC TIMESTAMP TRIGGER
--- ============================================================================
-
-CREATE OR REPLACE FUNCTION update_timestamp()
-RETURNS TRIGGER AS $$
-BEGIN
-    NEW.updated_at = NOW();
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
-DO $$
-DECLARE
-    t text;
-BEGIN
-    FOR t IN 
-        SELECT table_name 
-        FROM information_schema.columns 
-        WHERE column_name = 'updated_at' 
-        AND table_schema = 'public'
-    LOOP
-        EXECUTE format('DROP TRIGGER IF EXISTS trg_update_timestamp ON %I', t);
-        EXECUTE format('CREATE TRIGGER trg_update_timestamp BEFORE UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION update_timestamp()', t);
-    END LOOP;
-END;
-$$;

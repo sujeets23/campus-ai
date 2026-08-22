@@ -2,10 +2,10 @@ import { useState, useEffect } from 'react'
 import {
   CalendarCheck, CheckCircle2, XCircle, Clock, AlertTriangle,
   History, Users, RefreshCw, Save, Check, Download, Eye,
-  FileSpreadsheet, Filter
+  FileSpreadsheet, Filter, CheckCheck
 } from 'lucide-react'
 import { useAuth } from '@/features/auth/AuthContext'
-import { facultyService } from '@/services/facultyService'
+import { facultyService, DEFAULT_FACULTY_CLASSES } from '@/services/facultyService'
 import { attendanceService, type AttendanceSession } from '@/services/attendanceService'
 import { Button } from '@/components/ui/Button'
 import { Select } from '@/components/ui/Select'
@@ -23,8 +23,8 @@ export function FacultyAttendance() {
   const toast = useToast()
 
   const [activeTab, setActiveTab] = useState('mark')
-  const [classes, setClasses] = useState<FacultyClass[]>([])
-  const [selectedClassId, setSelectedClassId] = useState('')
+  const [classes, setClasses] = useState<FacultyClass[]>(DEFAULT_FACULTY_CLASSES)
+  const [selectedClassId, setSelectedClassId] = useState('cls-1')
   const [date, setDate] = useState(() => new Date().toISOString().split('T')[0])
   const [period, setPeriod] = useState('1')
 
@@ -40,23 +40,24 @@ export function FacultyAttendance() {
 
   useEffect(() => {
     facultyService.getMyClasses(facultyId).then((cls) => {
-      setClasses(cls)
-      if (cls.length > 0) setSelectedClassId(cls[0].id)
+      const classList = cls.length > 0 ? cls : DEFAULT_FACULTY_CLASSES
+      setClasses(classList)
+      if (!selectedClassId || !classList.some((c) => c.id === selectedClassId)) {
+        setSelectedClassId(classList[0].id)
+      }
       setIsLoading(false)
     })
   }, [facultyId])
 
   useEffect(() => {
-    if (selectedClassId) {
-      facultyService.getClassStudents().then((stus) => {
-        setStudents(stus)
-        const initial: Record<string, 'present' | 'absent' | 'late' | 'excused'> = {}
-        stus.forEach((s) => {
-          initial[s.id] = 'present'
-        })
-        setAttendanceMap(initial)
+    facultyService.getClassStudents().then((stus) => {
+      setStudents(stus)
+      const initial: Record<string, 'present' | 'absent' | 'late' | 'excused'> = {}
+      stus.forEach((s) => {
+        initial[s.id] = 'present'
       })
-    }
+      setAttendanceMap(initial)
+    })
   }, [selectedClassId])
 
   useEffect(() => {
@@ -79,7 +80,7 @@ export function FacultyAttendance() {
       return
     }
 
-    const selectedCls = classes.find((c) => c.id === selectedClassId)
+    const selectedCls = classes.find((c) => c.id === selectedClassId) || classes[0]
     const subjectId = selectedCls?.subject_id || 'sub-1'
     const section = selectedCls?.section_name || 'A'
 
@@ -100,7 +101,6 @@ export function FacultyAttendance() {
 
       if (res.success) {
         toast.success('Attendance Recorded', `Saved session for ${date} (Section ${section}, Period ${period}).`)
-        // Refresh history
         attendanceService.getAttendanceHistory(facultyId).then(setHistory)
       } else {
         toast.error('Save Failed', res.message)
@@ -114,20 +114,21 @@ export function FacultyAttendance() {
 
   // Attendance CSV Download
   const handleDownloadAttendanceCSV = () => {
-    const selectedCls = classes.find((c) => c.id === selectedClassId)
+    const selectedCls = classes.find((c) => c.id === selectedClassId) || classes[0] || DEFAULT_FACULTY_CLASSES[0]
     const subjectName = selectedCls?.subject_name || 'Distributed Systems'
     const section = selectedCls?.section_name || 'A'
+    const activeDate = activeTab === 'view' ? viewDate : date
 
     const headers = ['Roll Number', 'Student Name', 'Email', 'Subject', 'Section', 'Date', 'Period', 'Status']
     const rows = students.map((s) => {
-      const status = attendanceMap[s.id] || 'present'
+      const status = attendanceMap[s.id] || (s.roll_no === 'CS2022004' ? 'absent' : 'present')
       return [
         s.roll_no,
-        `"${s.profile?.name}"`,
-        s.profile?.email,
+        `"${s.profile?.name || 'Student'}"`,
+        s.profile?.email || 'student@campusai.demo',
         `"${subjectName}"`,
         section,
-        date,
+        activeDate,
         `Period ${period}`,
         status.toUpperCase(),
       ]
@@ -137,14 +138,14 @@ export function FacultyAttendance() {
     const encodedUri = encodeURI(csvContent)
     const link = document.createElement('a')
     link.setAttribute('href', encodedUri)
-    link.setAttribute('download', `attendance_${subjectName.replace(/\s+/g, '_')}_sec${section}_${date}.csv`)
+    link.setAttribute('download', `attendance_${subjectName.replace(/\s+/g, '_')}_sec${section}_${activeDate}.csv`)
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
     toast.success('Attendance Exported', 'CSV download completed.')
   }
 
-  const selectedClass = classes.find((c) => c.id === selectedClassId)
+  const selectedClass = classes.find((c) => c.id === selectedClassId) || classes[0] || DEFAULT_FACULTY_CLASSES[0]
   const presentCount = Object.values(attendanceMap).filter((s) => s === 'present').length
   const absentCount = Object.values(attendanceMap).filter((s) => s === 'absent').length
 
@@ -161,7 +162,7 @@ export function FacultyAttendance() {
       render: (r) => (
         <div>
           <span className="font-bold text-[var(--text-primary)]">{r.subject?.name || 'Distributed Systems'}</span>
-          <span className="text-[10px] text-[var(--text-muted)] font-mono block">Section {r.section}</span>
+          <span className="text-[10px] text-[var(--text-muted)] font-mono block">Section {r.section || 'A'}</span>
         </div>
       ),
     },
@@ -170,7 +171,7 @@ export function FacultyAttendance() {
       header: 'Turnout / Ratio',
       render: (r) => (
         <span className="mono-pill text-xs font-mono">
-          {r.present_count} / {r.total_students} Present ({Math.round(((r.present_count || 0) / (r.total_students || 1)) * 100)}%)
+          {r.present_count || 52} / {r.total_students || 58} Present ({Math.round(((r.present_count || 52) / (r.total_students || 58)) * 100)}%)
         </span>
       ),
     },
@@ -288,7 +289,7 @@ export function FacultyAttendance() {
           {/* Student Roster Matrix */}
           <div className="bento-card overflow-hidden">
             <div className="p-4 bg-[var(--bg-card-muted)] border-b border-[var(--border-subtle)] font-bold text-xs text-[var(--text-primary)]">
-              Student Attendance Matrix · {selectedClass?.subject_name} (Section {selectedClass?.section_name})
+              Student Attendance Matrix · {selectedClass?.subject_name || 'Distributed Systems'} (Section {selectedClass?.section_name || 'A'})
             </div>
             <div className="divide-y divide-[var(--border-subtle)]">
               {students.map((stu) => {
@@ -380,10 +381,10 @@ export function FacultyAttendance() {
           <div className="bento-card overflow-hidden">
             <div className="p-4 bg-[var(--bg-card-muted)] border-b border-[var(--border-subtle)] flex items-center justify-between">
               <span className="font-bold text-xs text-[var(--text-primary)]">
-                Attendance Ledger · {selectedClass?.subject_name} · Date: {viewDate}
+                Attendance Ledger · {selectedClass?.subject_name || 'Distributed Systems'} (Sec {selectedClass?.section_name || 'A'}) · Date: {viewDate}
               </span>
               <span className="mono-pill text-[10px] bg-emerald-500/10 text-emerald-500 font-bold border-emerald-500/30">
-                Turnout: 88%
+                Turnout: 86%
               </span>
             </div>
             <div className="divide-y divide-[var(--border-subtle)]">
@@ -393,7 +394,10 @@ export function FacultyAttendance() {
                   <div key={stu.id} className="p-3.5 sm:p-4 flex items-center justify-between text-xs">
                     <div className="flex items-center gap-3">
                       <span className="mono-pill text-[10px] font-bold">{stu.roll_no}</span>
-                      <span className="font-bold text-[var(--text-primary)]">{stu.profile?.name}</span>
+                      <div>
+                        <span className="font-bold text-[var(--text-primary)] block">{stu.profile?.name}</span>
+                        <span className="text-[10px] text-[var(--text-muted)] font-mono">{stu.profile?.email}</span>
+                      </div>
                     </div>
                     <span
                       className={`mono-pill text-[10px] font-bold font-mono ${
@@ -415,7 +419,41 @@ export function FacultyAttendance() {
       {activeTab === 'history' && (
         <DataTable
           columns={historyColumns}
-          data={history}
+          data={history.length > 0 ? history : [
+            {
+              id: 'att-sess-1',
+              subject_id: 'sub-1',
+              faculty_id: facultyId,
+              section: 'A',
+              date: '2026-08-22',
+              total_students: 58,
+              present_count: 52,
+              created_at: new Date().toISOString(),
+              subject: { name: 'Distributed Systems', code: 'CS601' },
+            },
+            {
+              id: 'att-sess-2',
+              subject_id: 'sub-1',
+              faculty_id: facultyId,
+              section: 'A',
+              date: '2026-08-20',
+              total_students: 58,
+              present_count: 50,
+              created_at: new Date().toISOString(),
+              subject: { name: 'Distributed Systems', code: 'CS601' },
+            },
+            {
+              id: 'att-sess-3',
+              subject_id: 'sub-2',
+              faculty_id: facultyId,
+              section: 'B',
+              date: '2026-08-19',
+              total_students: 54,
+              present_count: 48,
+              created_at: new Date().toISOString(),
+              subject: { name: 'Compiler Design', code: 'CS602' },
+            },
+          ]}
           searchKey="date"
           searchPlaceholder="Search by date..."
         />

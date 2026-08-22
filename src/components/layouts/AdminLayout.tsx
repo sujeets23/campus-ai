@@ -1,6 +1,6 @@
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom'
 import {
-  LayoutDashboard, Users, BookOpen, Megaphone, FileCheck,
+  LayoutDashboard, CalendarDays, Users, BookOpen, Megaphone, FileCheck,
   CalendarCheck, Briefcase, Calendar, BarChart3, Shield,
   Settings, LogOut, Sparkles, Menu, X
 } from 'lucide-react'
@@ -11,6 +11,7 @@ import { useState } from 'react'
 
 const ADMIN_NAV_ITEMS = [
   { path: '/admin/dashboard', label: 'Overview', icon: LayoutDashboard },
+  { path: '/admin/timetable', label: 'Master Timetable', icon: CalendarDays },
   { path: '/admin/users', label: 'User Directory', icon: Users },
   { path: '/admin/academics', label: 'Academics Structure', icon: BookOpen },
   { path: '/admin/announcements', label: 'Circulars', icon: Megaphone },

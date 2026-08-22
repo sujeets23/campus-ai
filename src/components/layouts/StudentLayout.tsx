@@ -1,6 +1,6 @@
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom'
 import {
-  LayoutDashboard, Megaphone, GraduationCap, FileCheck,
+  LayoutDashboard, CalendarDays, Megaphone, GraduationCap, FileCheck,
   CalendarCheck, Calendar, Briefcase, FileText, User, Bell,
   LogOut, Sparkles, Menu, X
 } from 'lucide-react'
@@ -11,6 +11,7 @@ import { useState } from 'react'
 
 const NAV_ITEMS = [
   { path: '/student/dashboard', label: 'Overview', icon: LayoutDashboard },
+  { path: '/student/timetable', label: 'Timetable', icon: CalendarDays },
   { path: '/student/announcements', label: 'Notices', icon: Megaphone },
   { path: '/student/academics', label: 'Academics', icon: GraduationCap },
   { path: '/student/assignments', label: 'Assignments', icon: FileCheck },

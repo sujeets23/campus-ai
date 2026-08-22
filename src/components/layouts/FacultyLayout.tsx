@@ -1,6 +1,6 @@
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom'
 import {
-  LayoutDashboard, BookOpen, Users, CalendarCheck, FileCheck,
+  LayoutDashboard, CalendarDays, BookOpen, Users, CalendarCheck, FileCheck,
   Award, FileSpreadsheet, FolderOpen, ListTodo, Megaphone,
   Calendar, ShieldAlert, User, LogOut, Sparkles, Menu, X
 } from 'lucide-react'
@@ -11,6 +11,7 @@ import { useState } from 'react'
 
 const FACULTY_NAV_ITEMS = [
   { path: '/faculty/dashboard', label: 'Overview', icon: LayoutDashboard },
+  { path: '/faculty/timetable', label: 'Timetable', icon: CalendarDays },
   { path: '/faculty/classes', label: 'My Classes', icon: BookOpen },
   { path: '/faculty/students', label: 'Students', icon: Users },
   { path: '/faculty/attendance', label: 'Attendance', icon: CalendarCheck },
@@ -20,7 +21,6 @@ const FACULTY_NAV_ITEMS = [
   { path: '/faculty/materials', label: 'Materials', icon: FolderOpen },
   { path: '/faculty/planner', label: 'Planner', icon: ListTodo },
   { path: '/faculty/announcements', label: 'Notices', icon: Megaphone },
-  { path: '/faculty/timetable', label: 'Schedule', icon: Calendar },
   { path: '/faculty/at-risk', label: 'At-Risk Alerts', icon: ShieldAlert },
   { path: '/faculty/profile', label: 'Profile', icon: User },
 ]

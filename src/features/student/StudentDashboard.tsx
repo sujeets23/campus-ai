@@ -149,7 +149,7 @@ export function StudentDashboard() {
         </Link>
 
         {/* Timetable Card */}
-        <Link to="/student/academics" className="bento-card p-5 space-y-3 group hover:border-[var(--border-strong)]">
+        <Link to="/student/timetable" className="bento-card p-5 space-y-3 group hover:border-[var(--border-strong)]">
           <div className="flex items-center justify-between">
             <div className="p-2.5 rounded-xl bg-[var(--bg-card-muted)] border border-[var(--border-subtle)] text-[var(--text-primary)]">
               <CalendarDays className="w-4 h-4" />
@@ -205,8 +205,8 @@ export function StudentDashboard() {
                 <h2 className="text-base font-bold text-[var(--text-primary)]">Today's Class Schedule</h2>
                 <p className="text-xs text-[var(--text-secondary)]">Timetable for Section {section}, Sem {semester}</p>
               </div>
-              <Link to="/student/academics" className="text-xs font-bold text-[var(--text-primary)] hover:underline inline-flex items-center gap-1">
-                Full Schedule <ArrowUpRight className="w-3.5 h-3.5" />
+              <Link to="/student/timetable" className="text-xs font-bold text-[var(--text-primary)] hover:underline inline-flex items-center gap-1">
+                Full Timetable <ArrowUpRight className="w-3.5 h-3.5" />
               </Link>
             </div>
 

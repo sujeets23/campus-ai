@@ -21,6 +21,7 @@ const StudentPlacements = lazy(() => import('@/features/student/StudentPlacement
 const StudentApplications = lazy(() => import('@/features/student/StudentApplications').then(m => ({ default: m.StudentApplications })))
 const StudentProfile = lazy(() => import('@/features/student/StudentProfile').then(m => ({ default: m.StudentProfile })))
 const StudentNotifications = lazy(() => import('@/features/student/StudentNotifications').then(m => ({ default: m.StudentNotifications })))
+const TimetablePage = lazy(() => import('@/features/timetable/TimetablePage').then(m => ({ default: m.TimetablePage })))
 
 // Faculty Pages
 const FacultyDashboard = lazy(() => import('@/features/faculty/FacultyDashboard').then(m => ({ default: m.FacultyDashboard })))
@@ -99,6 +100,8 @@ export function AppRouter() {
           <Route path="/student" element={<StudentLayout />}>
             <Route index element={<Navigate to="/student/dashboard" replace />} />
             <Route path="dashboard" element={<Suspense fallback={<PageLoader />}><StudentDashboard /></Suspense>} />
+            <Route path="timetable" element={<Suspense fallback={<PageLoader />}><TimetablePage /></Suspense>} />
+            <Route path="schedule" element={<Suspense fallback={<PageLoader />}><TimetablePage /></Suspense>} />
             <Route path="announcements" element={<Suspense fallback={<PageLoader />}><StudentAnnouncements /></Suspense>} />
             <Route path="academics" element={<Suspense fallback={<PageLoader />}><StudentAcademics /></Suspense>} />
             <Route path="assignments" element={<Suspense fallback={<PageLoader />}><StudentAssignments /></Suspense>} />
@@ -116,6 +119,8 @@ export function AppRouter() {
           <Route path="/faculty" element={<FacultyLayout />}>
             <Route index element={<Navigate to="/faculty/dashboard" replace />} />
             <Route path="dashboard" element={<Suspense fallback={<PageLoader />}><FacultyDashboard /></Suspense>} />
+            <Route path="timetable" element={<Suspense fallback={<PageLoader />}><FacultyTimetable /></Suspense>} />
+            <Route path="schedule" element={<Suspense fallback={<PageLoader />}><FacultyTimetable /></Suspense>} />
             <Route path="classes" element={<Suspense fallback={<PageLoader />}><FacultyClasses /></Suspense>} />
             <Route path="classes/:id" element={<Suspense fallback={<PageLoader />}><FacultyClassDetails /></Suspense>} />
             <Route path="students" element={<Suspense fallback={<PageLoader />}><FacultyStudents /></Suspense>} />
@@ -126,7 +131,6 @@ export function AppRouter() {
             <Route path="materials" element={<Suspense fallback={<PageLoader />}><FacultyMaterials /></Suspense>} />
             <Route path="planner" element={<Suspense fallback={<PageLoader />}><FacultyPlanner /></Suspense>} />
             <Route path="announcements" element={<Suspense fallback={<PageLoader />}><FacultyAnnouncements /></Suspense>} />
-            <Route path="timetable" element={<Suspense fallback={<PageLoader />}><FacultyTimetable /></Suspense>} />
             <Route path="at-risk" element={<Suspense fallback={<PageLoader />}><FacultyAtRisk /></Suspense>} />
             <Route path="profile" element={<Suspense fallback={<PageLoader />}><FacultyProfile /></Suspense>} />
             <Route path="settings" element={<Suspense fallback={<PageLoader />}><FacultyProfile /></Suspense>} />
@@ -138,10 +142,12 @@ export function AppRouter() {
           <Route path="/admin" element={<AdminLayout />}>
             <Route index element={<Navigate to="/admin/dashboard" replace />} />
             <Route path="dashboard" element={<Suspense fallback={<PageLoader />}><AdminDashboard /></Suspense>} />
+            <Route path="timetable" element={<Suspense fallback={<PageLoader />}><AdminAcademics /></Suspense>} />
+            <Route path="schedule" element={<Suspense fallback={<PageLoader />}><AdminAcademics /></Suspense>} />
+            <Route path="academics" element={<Suspense fallback={<PageLoader />}><AdminAcademics /></Suspense>} />
             <Route path="users" element={<Suspense fallback={<PageLoader />}><UserManagement /></Suspense>} />
             <Route path="students" element={<Suspense fallback={<PageLoader />}><StudentManagement /></Suspense>} />
             <Route path="faculty" element={<Suspense fallback={<PageLoader />}><FacultyManagement /></Suspense>} />
-            <Route path="academics" element={<Suspense fallback={<PageLoader />}><AdminAcademics /></Suspense>} />
             <Route path="announcements" element={<Suspense fallback={<PageLoader />}><AdminAnnouncements /></Suspense>} />
             <Route path="assignments" element={<Suspense fallback={<PageLoader />}><AdminAssignments /></Suspense>} />
             <Route path="attendance" element={<Suspense fallback={<PageLoader />}><AdminAttendance /></Suspense>} />
@@ -171,6 +177,10 @@ export function AppRouter() {
             <Route path="profile" element={<Suspense fallback={<PageLoader />}><PlacementProfile /></Suspense>} />
           </Route>
         </Route>
+
+        {/* Shortcuts / Aliases */}
+        <Route path="/timetable" element={<RootRedirect />} />
+        <Route path="/schedule" element={<RootRedirect />} />
 
         {/* Fallback wildcard */}
         <Route path="*" element={<Navigate to="/" replace />} />

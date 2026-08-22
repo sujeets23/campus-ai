@@ -1,7 +1,7 @@
 import { supabase, isSupabaseConfigured } from '@/lib/supabase'
 import { auditService } from './auditService'
 import { MOCK_ANNOUNCEMENTS } from '@/lib/mockData'
-import type { Announcement, AnnouncementCategory, AnnouncementPriority } from '@/types'
+import type { Announcement, AnnouncementCategory, AnnouncementPriority, DeletedItemRecord } from '@/types'
 
 export interface AnnouncementPayload {
   title: string
@@ -28,7 +28,7 @@ function getLocalAnnouncements(): Announcement[] {
     const saved = localStorage.getItem(ANNOUNCEMENTS_KEY)
     if (saved) return JSON.parse(saved)
   } catch {}
-  return MOCK_ANNOUNCEMENTS
+  return MOCK_ANNOUNCEMENTS.map((a) => ({ ...a, is_deleted: false }))
 }
 
 function saveLocalAnnouncements(items: Announcement[]) {
@@ -38,8 +38,11 @@ function saveLocalAnnouncements(items: Announcement[]) {
 }
 
 export const announcementService = {
+  /**
+   * Fetches active (non-deleted) announcements
+   */
   async getAnnouncements(categoryFilter?: string, statusFilter = 'published'): Promise<Announcement[]> {
-    const local = getLocalAnnouncements()
+    const local = getLocalAnnouncements().filter((a) => !a.is_deleted)
     let filtered = local
     if (categoryFilter && categoryFilter !== 'all') {
       filtered = local.filter((a) => a.category === categoryFilter)
@@ -56,6 +59,7 @@ export const announcementService = {
           *,
           author:profiles(*)
         `)
+        .or('is_deleted.is.null,is_deleted.eq.false')
         .order('published_at', { ascending: false })
 
       if (categoryFilter && categoryFilter !== 'all') {
@@ -63,9 +67,9 @@ export const announcementService = {
       }
 
       const { data, error } = await query
-      if (error || !data || data.length === 0) return filtered
+      if (error) return filtered
 
-      return (data as any[]).map((a: any) => ({
+      return (data || []).map((a: any) => ({
         id: a.id,
         title: a.title,
         content: a.content || a.description || '',
@@ -78,9 +82,60 @@ export const announcementService = {
         attachment_url: a.attachment_url || undefined,
         author: a.author,
         is_read: false,
+        is_deleted: Boolean(a.is_deleted),
+        deleted_at: a.deleted_at,
+        deleted_by: a.deleted_by,
       }))
     } catch {
       return filtered
+    }
+  },
+
+  /**
+   * Fetches soft-deleted announcements for Recycle Bin
+   */
+  async getDeletedAnnouncements(): Promise<DeletedItemRecord[]> {
+    const localDeleted = getLocalAnnouncements()
+      .filter((a) => a.is_deleted)
+      .map((a) => ({
+        id: a.id,
+        title: a.title,
+        module: 'Announcements',
+        deleted_at: a.deleted_at || new Date().toISOString(),
+        deleted_by: a.deleted_by,
+        deleted_by_name: a.author?.name || 'Administrator',
+        metadata: { Category: a.category, Priority: a.priority },
+        originalItem: a,
+      }))
+
+    if (!isSupabaseConfigured()) {
+      return localDeleted
+    }
+
+    try {
+      const { data, error } = await supabase
+        .from('announcements')
+        .select(`
+          *,
+          author:profiles(*)
+        `)
+        .eq('is_deleted', true)
+        .order('deleted_at', { ascending: false })
+
+      if (error) return localDeleted
+
+      return (data || []).map((a: any) => ({
+        id: a.id,
+        title: a.title,
+        module: 'Announcements',
+        deleted_at: a.deleted_at || a.created_at,
+        deleted_by: a.deleted_by,
+        deleted_by_name: a.author?.name || 'Administrator',
+        metadata: { Category: a.category, Priority: a.priority },
+        originalItem: a,
+      }))
+    } catch {
+      return localDeleted
     }
   },
 
@@ -96,6 +151,7 @@ export const announcementService = {
       attachment_url: data.attachment_url,
       department_id: data.department_id,
       target_role: data.target_role,
+      is_deleted: false,
     }
 
     const local = getLocalAnnouncements()
@@ -124,6 +180,7 @@ export const announcementService = {
           is_published: isPub,
           published_at: data.published_at || new Date().toISOString(),
           expires_at: data.expires_at || null,
+          is_deleted: false,
         })
         .select(`
           *,
@@ -131,7 +188,7 @@ export const announcementService = {
         `)
         .single()
 
-      if (inserted) {
+      if (!error && inserted) {
         await auditService.log('ANNOUNCEMENT_CREATED', 'announcements', inserted.id, {
           title: data.title,
           priority: data.priority,
@@ -148,6 +205,7 @@ export const announcementService = {
           expires_at: inserted.expires_at || undefined,
           attachment_url: inserted.attachment_url || undefined,
           author: inserted.author,
+          is_deleted: false,
         }
       }
       return newA
@@ -156,15 +214,82 @@ export const announcementService = {
     }
   },
 
-  async deleteAnnouncement(id: string): Promise<boolean> {
+  /**
+   * Soft deletes an announcement (moves to Recycle Bin)
+   */
+  async softDeleteAnnouncement(id: string, userId?: string, userName?: string): Promise<boolean> {
     const local = getLocalAnnouncements()
-    const filtered = local.filter((a) => a.id !== id)
-    saveLocalAnnouncements(filtered)
+    const updated = local.map((a) =>
+      a.id === id
+        ? {
+            ...a,
+            is_deleted: true,
+            deleted_at: new Date().toISOString(),
+            deleted_by: userId,
+            deleted_by_name: userName,
+          }
+        : a
+    )
+    saveLocalAnnouncements(updated)
 
     if (isSupabaseConfigured()) {
       try {
-        await supabase.from('announcements').delete().eq('id', id)
-      } catch {}
+        const { error } = await (supabase.from('announcements') as any)
+          .update({
+            is_deleted: true,
+            deleted_at: new Date().toISOString(),
+            deleted_by: userId || null,
+          })
+          .eq('id', id)
+        return !error
+      } catch {
+        return true
+      }
+    }
+    return true
+  },
+
+  /**
+   * Restores a soft-deleted announcement
+   */
+  async restoreAnnouncement(id: string): Promise<boolean> {
+    const local = getLocalAnnouncements()
+    const updated = local.map((a) =>
+      a.id === id ? { ...a, is_deleted: false, deleted_at: null, deleted_by: null } : a
+    )
+    saveLocalAnnouncements(updated)
+
+    if (isSupabaseConfigured()) {
+      try {
+        const { error } = await (supabase.from('announcements') as any)
+          .update({
+            is_deleted: false,
+            deleted_at: null,
+            deleted_by: null,
+          })
+          .eq('id', id)
+        return !error
+      } catch {
+        return true
+      }
+    }
+    return true
+  },
+
+  /**
+   * Hard-deletes an announcement permanently
+   */
+  async permanentDeleteAnnouncement(id: string): Promise<boolean> {
+    const local = getLocalAnnouncements().filter((a) => a.id !== id)
+    saveLocalAnnouncements(local)
+
+    if (isSupabaseConfigured()) {
+      try {
+        const { error } = await supabase.from('announcements').delete().eq('id', id)
+        return !error
+      } catch {
+        return true
+      }
     }
     return true
   },

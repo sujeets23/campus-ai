@@ -1,6 +1,6 @@
 import { supabase, isSupabaseConfigured } from '@/lib/supabase'
 import { auditService } from './auditService'
-import type { StudyMaterial, LessonPlan, FacultyRemark } from '@/types'
+import type { StudyMaterial, LessonPlan, CourseSyllabusProgress, DeletedItemRecord } from '@/types'
 
 const DEFAULT_MATERIALS: StudyMaterial[] = [
   {
@@ -14,6 +14,7 @@ const DEFAULT_MATERIALS: StudyMaterial[] = [
     file_url: 'https://storage.googleapis.com/campus-materials/distributed-sys.pdf',
     visibility: 'class',
     published_at: new Date().toISOString(),
+    is_deleted: false,
     subject: { id: 'sub-1', name: 'Distributed Systems', code: 'CS601', credits: 4, subject_type: 'theory' },
   },
   {
@@ -27,36 +28,84 @@ const DEFAULT_MATERIALS: StudyMaterial[] = [
     file_url: 'https://storage.googleapis.com/campus-materials/lab-manual.pdf',
     visibility: 'class',
     published_at: new Date().toISOString(),
+    is_deleted: false,
     subject: { id: 'sub-1', name: 'Distributed Systems', code: 'CS601', credits: 4, subject_type: 'theory' },
   },
 ]
 
 const DEFAULT_LESSON_PLANS: LessonPlan[] = [
-  { id: 'lp-1', subject_id: 'sub-1', faculty_id: 'fac-1', section_id: 'sec-a', unit: 'Unit 1', topic: 'RPC & Message Passing Architectures', planned_date: '2026-02-10', completed_date: '2026-02-11', status: 'completed', notes: 'Demonstrated gRPC and Protobuf with live microservice demo' },
-  { id: 'lp-2', subject_id: 'sub-1', faculty_id: 'fac-1', section_id: 'sec-a', unit: 'Unit 2', topic: 'Consensus: Paxos & Raft Protocols', planned_date: '2026-03-01', status: 'in_progress', notes: 'Leader election algorithm simulation' },
-  { id: 'lp-3', subject_id: 'sub-1', faculty_id: 'fac-1', section_id: 'sec-a', unit: 'Unit 3', topic: 'Distributed Hash Tables (Chord & Kademlia)', planned_date: '2026-03-20', status: 'planned', notes: 'Consistent hashing and finger table routing' },
+  { id: 'lp-1', subject_id: 'sub-1', faculty_id: 'fac-1', section_id: 'sec-a', unit: 'Unit 1: Foundations', topic: 'RPC & Message Passing Architectures', planned_date: '2026-02-10', completed_date: '2026-02-11', status: 'completed', notes: 'Demonstrated gRPC and Protobuf with live microservice demo', is_deleted: false },
+  { id: 'lp-2', subject_id: 'sub-1', faculty_id: 'fac-1', section_id: 'sec-a', unit: 'Unit 1: Foundations', topic: 'Logical Time, Lamport Timestamps & Vector Clocks', planned_date: '2026-02-18', completed_date: '2026-02-20', status: 'completed', notes: 'Causal ordering mathematical proofs', is_deleted: false },
+  { id: 'lp-3', subject_id: 'sub-1', faculty_id: 'fac-1', section_id: 'sec-a', unit: 'Unit 2: Consensus', topic: 'Consensus: Paxos & Raft Protocols', planned_date: '2026-03-01', status: 'in_progress', notes: 'Leader election algorithm simulation and split brain handling', is_deleted: false },
+  { id: 'lp-4', subject_id: 'sub-1', faculty_id: 'fac-1', section_id: 'sec-a', unit: 'Unit 2: Consensus', topic: 'Byzantine Fault Tolerance & Practical BFT', planned_date: '2026-03-10', status: 'planned', notes: 'Distributed state machine replication', is_deleted: false },
+  { id: 'lp-5', subject_id: 'sub-1', faculty_id: 'fac-1', section_id: 'sec-a', unit: 'Unit 3: Storage', topic: 'Distributed Hash Tables (Chord & Kademlia)', planned_date: '2026-03-20', status: 'planned', notes: 'Consistent hashing and finger table routing', is_deleted: false },
+  { id: 'lp-6', subject_id: 'sub-1', faculty_id: 'fac-1', section_id: 'sec-a', unit: 'Unit 3: Storage', topic: 'Google File System & Spanner Architecture', planned_date: '2026-03-28', status: 'planned', notes: 'TrueTime API and distributed transactions', is_deleted: false },
+  { id: 'lp-7', subject_id: 'sub-1', faculty_id: 'fac-1', section_id: 'sec-a', unit: 'Unit 4: Coordination', topic: 'Apache ZooKeeper & Leader Election', planned_date: '2026-04-05', status: 'planned', notes: 'ZAB protocol and ephemerals', is_deleted: false },
 ]
 
 export const studyMaterialService = {
+  // ============================================================
   // 1. STUDY MATERIALS
+  // ============================================================
   async getMaterials(subjectId?: string, facultyId?: string): Promise<StudyMaterial[]> {
+    const local = DEFAULT_MATERIALS.filter((m) => !m.is_deleted)
     if (!isSupabaseConfigured()) {
-      return DEFAULT_MATERIALS
+      return local
     }
 
     try {
       let query = (supabase.from('study_materials') as any)
         .select('*, subject:subjects(*), faculty:faculty(*)')
+        .or('is_deleted.is.null,is_deleted.eq.false')
         .order('published_at', { ascending: false })
 
       if (subjectId) query = query.eq('subject_id', subjectId)
       if (facultyId && facultyId !== 'fac-1') query = query.eq('faculty_id', facultyId)
 
       const { data, error } = await query
-      if (error || !data || data.length === 0) return DEFAULT_MATERIALS
-      return data
+      if (error) return local
+      return data || []
     } catch {
-      return DEFAULT_MATERIALS
+      return local
+    }
+  },
+
+  async getDeletedMaterials(): Promise<DeletedItemRecord[]> {
+    const localDeleted = DEFAULT_MATERIALS.filter((m) => m.is_deleted).map((m) => ({
+      id: m.id,
+      title: m.title,
+      module: 'Course Materials',
+      deleted_at: m.deleted_at || new Date().toISOString(),
+      deleted_by: m.deleted_by,
+      deleted_by_name: 'Prof. Firdaus',
+      metadata: { Topic: m.topic, Type: m.content_type },
+      originalItem: m,
+    }))
+
+    if (!isSupabaseConfigured()) {
+      return localDeleted
+    }
+
+    try {
+      const { data, error } = await (supabase.from('study_materials') as any)
+        .select('*')
+        .eq('is_deleted', true)
+        .order('deleted_at', { ascending: false })
+
+      if (error) return localDeleted
+
+      return (data || []).map((m: any) => ({
+        id: m.id,
+        title: m.title,
+        module: 'Course Materials',
+        deleted_at: m.deleted_at || m.created_at,
+        deleted_by: m.deleted_by,
+        deleted_by_name: 'Prof. Firdaus',
+        metadata: { Topic: m.topic, Type: m.content_type },
+        originalItem: m,
+      }))
+    } catch {
+      return localDeleted
     }
   },
 
@@ -65,6 +114,7 @@ export const studyMaterialService = {
       id: `mat-${Date.now()}`,
       ...material,
       published_at: new Date().toISOString(),
+      is_deleted: false,
     }
 
     if (!isSupabaseConfigured()) {
@@ -83,6 +133,7 @@ export const studyMaterialService = {
           content_type: material.content_type || 'pdf',
           file_url: material.file_url,
           visibility: material.visibility || 'class',
+          is_deleted: false,
         })
         .select('*, subject:subjects(*)')
         .single()
@@ -99,101 +150,278 @@ export const studyMaterialService = {
     }
   },
 
-  async deleteMaterial(id: string): Promise<void> {
+  async softDeleteMaterial(id: string, userId?: string): Promise<boolean> {
+    const target = DEFAULT_MATERIALS.find((m) => m.id === id)
+    if (target) {
+      target.is_deleted = true
+      target.deleted_at = new Date().toISOString()
+      target.deleted_by = userId
+    }
+
+    if (isSupabaseConfigured()) {
+      try {
+        const { error } = await (supabase.from('study_materials') as any)
+          .update({ is_deleted: true, deleted_at: new Date().toISOString(), deleted_by: userId || null })
+          .eq('id', id)
+        return !error
+      } catch {
+        return true
+      }
+    }
+    return true
+  },
+
+  async restoreMaterial(id: string): Promise<boolean> {
+    const target = DEFAULT_MATERIALS.find((m) => m.id === id)
+    if (target) {
+      target.is_deleted = false
+      target.deleted_at = null
+      target.deleted_by = null
+    }
+
+    if (isSupabaseConfigured()) {
+      try {
+        const { error } = await (supabase.from('study_materials') as any)
+          .update({ is_deleted: false, deleted_at: null, deleted_by: null })
+          .eq('id', id)
+        return !error
+      } catch {
+        return true
+      }
+    }
+    return true
+  },
+
+  async permanentDeleteMaterial(id: string): Promise<boolean> {
     const idx = DEFAULT_MATERIALS.findIndex((m) => m.id === id)
     if (idx !== -1) DEFAULT_MATERIALS.splice(idx, 1)
 
-    if (!isSupabaseConfigured()) return
-
-    try {
-      await (supabase.from('study_materials') as any).delete().eq('id', id)
-      await auditService.log('STUDY_MATERIAL_DELETED', 'study_materials', id)
-    } catch {}
+    if (isSupabaseConfigured()) {
+      try {
+        const { error } = await supabase.from('study_materials').delete().eq('id', id)
+        return !error
+      } catch {
+        return true
+      }
+    }
+    return true
   },
 
-  // 2. LESSON PLANS
-  async getLessonPlans(subjectId?: string, facultyId?: string): Promise<LessonPlan[]> {
+  // ============================================================
+  // 2. LESSON PLANS & SYLLABUS PROGRESS TRACKER
+  // ============================================================
+  async getLessonPlans(subjectId: string, facultyId?: string): Promise<LessonPlan[]> {
+    const local = DEFAULT_LESSON_PLANS.filter(
+      (p) => !p.is_deleted && (!subjectId || p.subject_id === subjectId)
+    )
+
     if (!isSupabaseConfigured()) {
-      return DEFAULT_LESSON_PLANS
+      return local
     }
 
     try {
       let query = (supabase.from('lesson_plans') as any)
         .select('*, subject:subjects(*)')
+        .or('is_deleted.is.null,is_deleted.eq.false')
         .order('planned_date', { ascending: true })
 
       if (subjectId) query = query.eq('subject_id', subjectId)
       if (facultyId && facultyId !== 'fac-1') query = query.eq('faculty_id', facultyId)
 
       const { data, error } = await query
-      if (error || !data || data.length === 0) return DEFAULT_LESSON_PLANS
-      return data
-    } catch {
-      return DEFAULT_LESSON_PLANS
-    }
-  },
-
-  async saveLessonPlan(plan: Omit<LessonPlan, 'id'> & { id?: string }): Promise<LessonPlan> {
-    const newPlan: LessonPlan = { id: plan.id || `lp-${Date.now()}`, ...plan }
-
-    if (!isSupabaseConfigured()) {
-      return newPlan
-    }
-
-    try {
-      if (plan.id) {
-        const { data } = await (supabase.from('lesson_plans') as any)
-          .update(plan)
-          .eq('id', plan.id)
-          .select()
-          .single()
-        return data || newPlan
-      } else {
-        const { data } = await (supabase.from('lesson_plans') as any)
-          .insert(plan)
-          .select()
-          .single()
-        return data || newPlan
-      }
-    } catch {
-      return newPlan
-    }
-  },
-
-  // 3. FACULTY REMARKS
-  async getFacultyRemarks(studentId: string, facultyId?: string): Promise<FacultyRemark[]> {
-    if (!isSupabaseConfigured()) return []
-
-    try {
-      let query = (supabase.from('faculty_remarks') as any)
-        .select('*, faculty:faculty(full_name), subject:subjects(name, code)')
-        .eq('student_id', studentId)
-        .order('created_at', { ascending: false })
-
-      if (facultyId) query = query.eq('faculty_id', facultyId)
-
-      const { data, error } = await query
-      if (error) throw error
+      if (error) return local
       return data || []
     } catch {
-      return []
+      return local
     }
   },
 
-  async addFacultyRemark(remark: Omit<FacultyRemark, 'id' | 'created_at'>): Promise<FacultyRemark> {
-    const mockR: FacultyRemark = { id: `rem-${Date.now()}`, ...remark, created_at: new Date().toISOString() }
-    if (!isSupabaseConfigured()) return mockR
+  /**
+   * Aggregates syllabus covered vs pending metrics and hours estimations
+   */
+  async getCourseSyllabusProgress(subjectId: string = 'sub-1', facultyId?: string): Promise<CourseSyllabusProgress> {
+    const plans = await this.getLessonPlans(subjectId, facultyId)
+    const total_topics = plans.length
+    const completed_topics = plans.filter((p) => p.status === 'completed').length
+    const in_progress_topics = plans.filter((p) => p.status === 'in_progress').length
+    const pending_topics = plans.filter((p) => p.status === 'planned').length
+    const coverage_percentage = total_topics > 0 ? Math.round((completed_topics / total_topics) * 100) : 0
+    // Standard estimation: 2 lecture hours per unit topic
+    const estimated_hours_required = (pending_topics + in_progress_topics) * 2
+
+    return {
+      subject_id: subjectId,
+      subject_name: 'Distributed Systems',
+      subject_code: 'CS601',
+      credits: 4,
+      total_topics,
+      completed_topics,
+      in_progress_topics,
+      pending_topics,
+      coverage_percentage,
+      estimated_hours_required,
+      topics: plans,
+    }
+  },
+
+  async getDeletedLessonPlans(): Promise<DeletedItemRecord[]> {
+    const localDeleted = DEFAULT_LESSON_PLANS.filter((p) => p.is_deleted).map((p) => ({
+      id: p.id,
+      title: `${p.unit}: ${p.topic}`,
+      module: 'Syllabus Planner',
+      deleted_at: p.deleted_at || new Date().toISOString(),
+      deleted_by: p.deleted_by,
+      deleted_by_name: 'Prof. Firdaus',
+      metadata: { Status: p.status, TargetDate: p.planned_date },
+      originalItem: p,
+    }))
+
+    if (!isSupabaseConfigured()) {
+      return localDeleted
+    }
 
     try {
-      const { data, error } = await (supabase.from('faculty_remarks') as any)
-        .insert(remark)
-        .select('*, faculty:faculty(full_name), subject:subjects(name, code)')
-        .single()
+      const { data, error } = await (supabase.from('lesson_plans') as any)
+        .select('*')
+        .eq('is_deleted', true)
+        .order('deleted_at', { ascending: false })
 
-      if (error) throw error
-      return data || mockR
+      if (error) return localDeleted
+
+      return (data || []).map((p: any) => ({
+        id: p.id,
+        title: `${p.unit}: ${p.topic}`,
+        module: 'Syllabus Planner',
+        deleted_at: p.deleted_at || p.created_at,
+        deleted_by: p.deleted_by,
+        deleted_by_name: 'Prof. Firdaus',
+        metadata: { Status: p.status, TargetDate: p.planned_date },
+        originalItem: p,
+      }))
     } catch {
-      return mockR
+      return localDeleted
     }
+  },
+
+  async saveLessonPlan(plan: Partial<LessonPlan> & { unit: string; topic: string; subject_id: string }): Promise<LessonPlan> {
+    if (plan.id) {
+      const existing = DEFAULT_LESSON_PLANS.find((p) => p.id === plan.id)
+      if (existing) {
+        Object.assign(existing, plan)
+      }
+    } else {
+      const newP: LessonPlan = {
+        id: `lp-${Date.now()}`,
+        unit: plan.unit,
+        topic: plan.topic,
+        subject_id: plan.subject_id,
+        faculty_id: plan.faculty_id || 'fac-1',
+        section_id: plan.section_id || 'sec-a',
+        planned_date: plan.planned_date || new Date().toISOString().slice(0, 10),
+        status: plan.status || 'planned',
+        notes: plan.notes,
+        is_deleted: false,
+      }
+      DEFAULT_LESSON_PLANS.push(newP)
+    }
+
+    if (!isSupabaseConfigured()) {
+      return (plan.id ? plan : DEFAULT_LESSON_PLANS[DEFAULT_LESSON_PLANS.length - 1]) as LessonPlan
+    }
+
+    try {
+      if (plan.id && !plan.id.startsWith('lp-')) {
+        const { data, error } = await (supabase.from('lesson_plans') as any)
+          .update({
+            unit: plan.unit,
+            topic: plan.topic,
+            planned_date: plan.planned_date,
+            completed_date: plan.completed_date,
+            status: plan.status,
+            notes: plan.notes,
+          })
+          .eq('id', plan.id)
+          .select('*')
+          .single()
+
+        if (!error && data) return data
+      } else {
+        const { data, error } = await (supabase.from('lesson_plans') as any)
+          .insert({
+            subject_id: plan.subject_id,
+            faculty_id: plan.faculty_id || '00000000-0000-0000-0000-000000000201',
+            section_id: plan.section_id || '00000000-0000-0000-0000-000000000001',
+            unit: plan.unit,
+            topic: plan.topic,
+            planned_date: plan.planned_date,
+            status: plan.status || 'planned',
+            notes: plan.notes,
+            is_deleted: false,
+          })
+          .select('*')
+          .single()
+
+        if (!error && data) return data
+      }
+    } catch {}
+
+    return (plan.id ? plan : DEFAULT_LESSON_PLANS[DEFAULT_LESSON_PLANS.length - 1]) as LessonPlan
+  },
+
+  async softDeleteLessonPlan(id: string, userId?: string): Promise<boolean> {
+    const target = DEFAULT_LESSON_PLANS.find((p) => p.id === id)
+    if (target) {
+      target.is_deleted = true
+      target.deleted_at = new Date().toISOString()
+      target.deleted_by = userId
+    }
+
+    if (isSupabaseConfigured()) {
+      try {
+        const { error } = await (supabase.from('lesson_plans') as any)
+          .update({ is_deleted: true, deleted_at: new Date().toISOString(), deleted_by: userId || null })
+          .eq('id', id)
+        return !error
+      } catch {
+        return true
+      }
+    }
+    return true
+  },
+
+  async restoreLessonPlan(id: string): Promise<boolean> {
+    const target = DEFAULT_LESSON_PLANS.find((p) => p.id === id)
+    if (target) {
+      target.is_deleted = false
+      target.deleted_at = null
+      target.deleted_by = null
+    }
+
+    if (isSupabaseConfigured()) {
+      try {
+        const { error } = await (supabase.from('lesson_plans') as any)
+          .update({ is_deleted: false, deleted_at: null, deleted_by: null })
+          .eq('id', id)
+        return !error
+      } catch {
+        return true
+      }
+    }
+    return true
+  },
+
+  async permanentDeleteLessonPlan(id: string): Promise<boolean> {
+    const idx = DEFAULT_LESSON_PLANS.findIndex((p) => p.id === id)
+    if (idx !== -1) DEFAULT_LESSON_PLANS.splice(idx, 1)
+
+    if (isSupabaseConfigured()) {
+      try {
+        const { error } = await supabase.from('lesson_plans').delete().eq('id', id)
+        return !error
+      } catch {
+        return true
+      }
+    }
+    return true
   },
 }

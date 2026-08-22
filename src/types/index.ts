@@ -1,8 +1,26 @@
 // ============================================================
-// Core User Types
+// Core User & System Types
 // ============================================================
 
 export type UserRole = 'student' | 'faculty' | 'admin' | 'placement_officer'
+
+export interface SoftDeletable {
+  is_deleted?: boolean
+  deleted_at?: string | null
+  deleted_by?: string | null
+  deleted_by_name?: string | null
+}
+
+export interface DeletedItemRecord {
+  id: string
+  title: string
+  module: string
+  deleted_at: string
+  deleted_by?: string
+  deleted_by_name?: string
+  metadata?: Record<string, any>
+  originalItem?: any
+}
 
 export interface Profile {
   id: string
@@ -11,6 +29,7 @@ export interface Profile {
   role: UserRole
   avatar_url?: string
   phone?: string
+  department_id?: string
   created_at: string
 }
 
@@ -55,7 +74,7 @@ export interface PlacementOfficer {
   profile: Profile
 }
 
-export interface Department {
+export interface Department extends SoftDeletable {
   id: string
   name: string
   code: string
@@ -64,7 +83,7 @@ export interface Department {
   created_at?: string
 }
 
-export interface Course {
+export interface Course extends SoftDeletable {
   id: string
   name: string
   code: string
@@ -77,7 +96,7 @@ export interface Course {
   created_at?: string
 }
 
-export interface Subject {
+export interface Subject extends SoftDeletable {
   id: string
   name: string
   code: string
@@ -91,7 +110,9 @@ export interface Subject {
   created_at?: string
 }
 
-export interface TimetableEntry {
+export type TimetableStatus = 'scheduled' | 'rescheduled' | 'cancelled' | 'completed'
+
+export interface TimetableEntry extends SoftDeletable {
   id: string
   subject_id: string
   faculty_id: string
@@ -100,8 +121,20 @@ export interface TimetableEntry {
   start_time: string
   end_time: string
   room: string
+  status?: TimetableStatus
+  week_number?: number
+  academic_term?: string
+  academic_year?: string
+  notes?: string
   subject?: Subject
   faculty?: Faculty
+}
+
+export interface ClashValidationResult {
+  hasClash: boolean
+  conflictingClass?: TimetableEntry
+  message?: string
+  type?: 'room' | 'faculty' | 'section' | 'time'
 }
 
 export interface AcademicYear {
@@ -147,7 +180,7 @@ export interface FacultySubjectAssignment {
   section?: Section
 }
 
-export interface Assessment {
+export interface Assessment extends SoftDeletable {
   id: string
   name: string
   type: 'internal' | 'quiz' | 'practical' | 'midterm' | 'final' | 'other'
@@ -177,7 +210,7 @@ export interface AssessmentMark {
   assessment?: Assessment
 }
 
-export interface StudyMaterial {
+export interface StudyMaterial extends SoftDeletable {
   id: string
   title: string
   description?: string
@@ -195,7 +228,7 @@ export interface StudyMaterial {
   faculty?: Faculty
 }
 
-export interface LessonPlan {
+export interface LessonPlan extends SoftDeletable {
   id: string
   subject_id: string
   faculty_id: string
@@ -208,6 +241,48 @@ export interface LessonPlan {
   notes?: string
   reference_material?: string
   subject?: Subject
+  faculty?: Faculty
+}
+
+export interface CourseSyllabusProgress {
+  subject_id: string
+  subject_name: string
+  subject_code: string
+  credits: number
+  total_topics: number
+  completed_topics: number
+  in_progress_topics: number
+  pending_topics: number
+  coverage_percentage: number
+  estimated_hours_required: number
+  topics: LessonPlan[]
+}
+
+export interface AutoScheduleSlot {
+  id?: string
+  day_of_week: number
+  start_time: string
+  end_time: string
+  subject_id: string
+  subject_code: string
+  subject_name: string
+  room: string
+  section: string
+  faculty_id: string
+  faculty_name: string
+  topic_covered?: string
+  academic_term?: string
+}
+
+export interface AutoScheduleResult {
+  success: boolean
+  generatedSlots: AutoScheduleSlot[]
+  totalLecturesScheduled: number
+  totalWeeklyHours: number
+  unassignedTopicsCount: number
+  projectedCompletionWeeks: number
+  summary: string
+  clashesDetected: string[]
 }
 
 export interface FacultyRemark {
@@ -259,7 +334,7 @@ export interface AttendanceRecord {
   subject_id: string
   date: string
   status: 'present' | 'absent' | 'late' | 'excused'
-  marked_by: string // faculty id
+  marked_by: string
   subject?: Subject
   remarks?: string
 }
@@ -287,7 +362,7 @@ export interface AttendanceSummary {
 
 export type AssignmentStatus = 'pending' | 'submitted' | 'late' | 'graded'
 
-export interface Assignment {
+export interface Assignment extends SoftDeletable {
   id: string
   title: string
   description: string
@@ -353,7 +428,7 @@ export type AnnouncementCategory =
   | 'emergency'
 export type AnnouncementPriority = 'low' | 'medium' | 'high' | 'urgent'
 
-export interface Announcement {
+export interface Announcement extends SoftDeletable {
   id: string
   title: string
   content: string
@@ -375,7 +450,7 @@ export interface Announcement {
 // Events & Workshops Types
 // ============================================================
 
-export interface Event {
+export interface Event extends SoftDeletable {
   id: string
   title: string
   description: string
@@ -395,7 +470,7 @@ export interface Event {
   registrations_count?: number
 }
 
-export interface Workshop {
+export interface Workshop extends SoftDeletable {
   id: string
   title: string
   speaker: string
@@ -431,7 +506,7 @@ export type ActivityCategory =
   | 'project'
   | 'other'
 
-export interface Activity {
+export interface Activity extends SoftDeletable {
   id: string
   student_id: string
   title: string
@@ -502,7 +577,7 @@ export interface Company {
   tier?: string
 }
 
-export interface Placement {
+export interface Placement extends SoftDeletable {
   id: string
   company_id: string
   role: string

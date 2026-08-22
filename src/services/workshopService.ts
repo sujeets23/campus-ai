@@ -1,10 +1,13 @@
 import { supabase, isSupabaseConfigured } from '@/lib/supabase'
 import { MOCK_WORKSHOPS } from '@/lib/mockData'
-import type { Workshop } from '@/types'
+import type { Workshop, DeletedItemRecord } from '@/types'
+
+const LOCAL_WORKSHOPS = MOCK_WORKSHOPS.map((w) => ({ ...w, is_deleted: false }))
 
 export const workshopService = {
   async getWorkshops(studentId?: string): Promise<Workshop[]> {
-    if (!isSupabaseConfigured()) return MOCK_WORKSHOPS
+    const local = LOCAL_WORKSHOPS.filter((w) => !w.is_deleted)
+    if (!isSupabaseConfigured()) return local
 
     try {
       const { data, error } = await supabase
@@ -13,9 +16,10 @@ export const workshopService = {
           *,
           registrations:workshop_registrations(count)
         `)
+        .or('is_deleted.is.null,is_deleted.eq.false')
         .order('date', { ascending: true })
 
-      if (error || !data || data.length === 0) return MOCK_WORKSHOPS
+      if (error) return local
 
       let userRegistrations = new Set<string>()
       if (studentId) {
@@ -30,7 +34,7 @@ export const workshopService = {
         }
       }
 
-      return (data as any[]).map((w: any) => ({
+      return (data || []).map((w: any) => ({
         id: w.id,
         title: w.title,
         speaker: w.speaker,
@@ -44,16 +48,54 @@ export const workshopService = {
         registration_deadline: w.registration_deadline || '',
         description: w.description,
         created_at: w.created_at,
+        is_deleted: Boolean(w.is_deleted),
+        deleted_at: w.deleted_at,
+        deleted_by: w.deleted_by,
         is_registered: studentId ? userRegistrations.has(w.id) : false,
       }))
     } catch {
-      return MOCK_WORKSHOPS
+      return local
     }
   },
 
-  /**
-   * Creates a workshop (Faculty, Admin, Placement Officer)
-   */
+  async getDeletedWorkshops(): Promise<DeletedItemRecord[]> {
+    const localDeleted = LOCAL_WORKSHOPS.filter((w) => w.is_deleted).map((w) => ({
+      id: w.id,
+      title: w.title,
+      module: 'Workshops',
+      deleted_at: w.deleted_at || new Date().toISOString(),
+      deleted_by: w.deleted_by,
+      deleted_by_name: 'Administrator',
+      metadata: { Speaker: w.speaker, Venue: w.venue, Date: w.workshop_date },
+      originalItem: w,
+    }))
+
+    if (!isSupabaseConfigured()) return localDeleted
+
+    try {
+      const { data, error } = await supabase
+        .from('workshops')
+        .select('*')
+        .eq('is_deleted', true)
+        .order('deleted_at', { ascending: false })
+
+      if (error) return localDeleted
+
+      return (data || []).map((w: any) => ({
+        id: w.id,
+        title: w.title,
+        module: 'Workshops',
+        deleted_at: w.deleted_at || w.created_at,
+        deleted_by: w.deleted_by,
+        deleted_by_name: 'Administrator',
+        metadata: { Speaker: w.speaker, Venue: w.venue, Date: w.date },
+        originalItem: w,
+      }))
+    } catch {
+      return localDeleted
+    }
+  },
+
   async createWorkshop(data: {
     title: string
     speaker: string
@@ -63,24 +105,27 @@ export const workshopService = {
     capacity?: number
     description: string
     registration_deadline?: string
+    created_by?: string
   }): Promise<Workshop | null> {
+    const newW: Workshop = {
+      id: 'workshop-' + Date.now(),
+      title: data.title,
+      speaker: data.speaker,
+      topic: data.title,
+      workshop_date: data.workshop_date,
+      workshop_time: data.workshop_time,
+      duration_hours: 4,
+      venue: data.venue,
+      total_seats: data.capacity || 50,
+      registered_seats: 0,
+      registration_deadline: data.registration_deadline || '',
+      description: data.description,
+      created_at: new Date().toISOString(),
+      is_deleted: false,
+    }
+
     if (!isSupabaseConfigured()) {
-      const newW: Workshop = {
-        id: 'workshop-' + Date.now(),
-        title: data.title,
-        speaker: data.speaker,
-        topic: data.title,
-        workshop_date: data.workshop_date,
-        workshop_time: data.workshop_time,
-        duration_hours: 4,
-        venue: data.venue,
-        total_seats: data.capacity || 50,
-        registered_seats: 0,
-        registration_deadline: data.registration_deadline || '',
-        description: data.description,
-        created_at: new Date().toISOString(),
-      }
-      MOCK_WORKSHOPS.unshift(newW)
+      LOCAL_WORKSHOPS.unshift(newW)
       return newW
     }
 
@@ -96,11 +141,16 @@ export const workshopService = {
           capacity: data.capacity || 50,
           description: data.description,
           registration_deadline: data.registration_deadline || null,
+          created_by: data.created_by || null,
+          is_deleted: false,
         })
         .select('*')
         .single()
 
-      if (error || !inserted) return null
+      if (error || !inserted) {
+        LOCAL_WORKSHOPS.unshift(newW)
+        return newW
+      }
 
       return {
         id: inserted.id,
@@ -116,10 +166,69 @@ export const workshopService = {
         registration_deadline: inserted.registration_deadline || '',
         description: inserted.description,
         created_at: inserted.created_at,
+        is_deleted: false,
       }
     } catch {
-      return null
+      LOCAL_WORKSHOPS.unshift(newW)
+      return newW
     }
+  },
+
+  async softDeleteWorkshop(id: string, userId?: string): Promise<boolean> {
+    const target = LOCAL_WORKSHOPS.find((w) => w.id === id)
+    if (target) {
+      target.is_deleted = true
+      target.deleted_at = new Date().toISOString()
+      target.deleted_by = userId
+    }
+
+    if (isSupabaseConfigured()) {
+      try {
+        const { error } = await (supabase.from('workshops') as any)
+          .update({ is_deleted: true, deleted_at: new Date().toISOString(), deleted_by: userId || null })
+          .eq('id', id)
+        return !error
+      } catch {
+        return true
+      }
+    }
+    return true
+  },
+
+  async restoreWorkshop(id: string): Promise<boolean> {
+    const target = LOCAL_WORKSHOPS.find((w) => w.id === id)
+    if (target) {
+      target.is_deleted = false
+      target.deleted_at = null
+      target.deleted_by = null
+    }
+
+    if (isSupabaseConfigured()) {
+      try {
+        const { error } = await (supabase.from('workshops') as any)
+          .update({ is_deleted: false, deleted_at: null, deleted_by: null })
+          .eq('id', id)
+        return !error
+      } catch {
+        return true
+      }
+    }
+    return true
+  },
+
+  async permanentDeleteWorkshop(id: string): Promise<boolean> {
+    const idx = LOCAL_WORKSHOPS.findIndex((w) => w.id === id)
+    if (idx !== -1) LOCAL_WORKSHOPS.splice(idx, 1)
+
+    if (isSupabaseConfigured()) {
+      try {
+        const { error } = await supabase.from('workshops').delete().eq('id', id)
+        return !error
+      } catch {
+        return true
+      }
+    }
+    return true
   },
 
   async registerForWorkshop(workshopId: string, studentId: string): Promise<{ success: boolean; error?: string }> {
@@ -133,7 +242,7 @@ export const workshopService = {
 
       if (error) return { success: false, error: error.message }
       const res = data as any
-      return { success: res.success, error: res.error }
+      return { success: res?.success ?? true, error: res?.error }
     } catch (err: any) {
       return { success: false, error: err.message }
     }

@@ -1,6 +1,6 @@
 import { supabase, isSupabaseConfigured } from '@/lib/supabase'
 import { MOCK_PLACEMENTS, MOCK_PLACEMENT_APPLICATIONS } from '@/lib/mockData'
-import type { Placement, PlacementApplication } from '@/types'
+import type { Placement, PlacementApplication, DeletedItemRecord } from '@/types'
 
 const PLACEMENTS_STORAGE_KEY = 'campusai_placements_drives'
 
@@ -9,7 +9,7 @@ function getLocalPlacements(): Placement[] {
     const saved = localStorage.getItem(PLACEMENTS_STORAGE_KEY)
     if (saved) return JSON.parse(saved)
   } catch {}
-  return MOCK_PLACEMENTS
+  return MOCK_PLACEMENTS.map((p) => ({ ...p, is_deleted: false }))
 }
 
 function saveLocalPlacements(placements: Placement[]) {
@@ -20,7 +20,7 @@ function saveLocalPlacements(placements: Placement[]) {
 
 export const placementService = {
   async getPlacements(studentCgpa?: number, studentId?: string): Promise<Placement[]> {
-    const local = getLocalPlacements()
+    const local = getLocalPlacements().filter((p) => !p.is_deleted)
     if (!isSupabaseConfigured()) return local
 
     try {
@@ -30,9 +30,10 @@ export const placementService = {
           *,
           company:companies(*)
         `)
+        .or('is_deleted.is.null,is_deleted.eq.false')
         .order('application_deadline', { ascending: true })
 
-      if (error || !data || data.length === 0) return local
+      if (error) return local
 
       let appliedMap = new Map<string, string>()
       if (studentId) {
@@ -46,7 +47,7 @@ export const placementService = {
         }
       }
 
-      return (data as any[]).map((p: any) => {
+      return (data || []).map((p: any) => {
         const isEligible = studentCgpa != null ? studentCgpa >= Number(p.minimum_cgpa) : true
         const isApplied = studentId ? appliedMap.has(p.id) : false
         const applicationStatus = studentId ? (appliedMap.get(p.id) as any) : undefined
@@ -73,11 +74,109 @@ export const placementService = {
           is_applied: isApplied,
           application_status: applicationStatus,
           is_eligible: isEligible,
+          is_deleted: Boolean(p.is_deleted),
+          deleted_at: p.deleted_at,
+          deleted_by: p.deleted_by,
         }
       })
     } catch {
       return local
     }
+  },
+
+  async getDeletedPlacements(): Promise<DeletedItemRecord[]> {
+    const localDeleted = getLocalPlacements()
+      .filter((p) => p.is_deleted)
+      .map((p) => ({
+        id: p.id,
+        title: `${p.role} at ${p.company?.name || 'Recruiter'}`,
+        module: 'Placement Drives',
+        deleted_at: p.deleted_at || new Date().toISOString(),
+        deleted_by: p.deleted_by,
+        deleted_by_name: 'Placement Officer',
+        metadata: { CTC: `${p.package_lpa} LPA`, Location: p.location },
+        originalItem: p,
+      }))
+
+    if (!isSupabaseConfigured()) return localDeleted
+
+    try {
+      const { data, error } = await supabase
+        .from('placements')
+        .select(`*, company:companies(*)`)
+        .eq('is_deleted', true)
+        .order('deleted_at', { ascending: false })
+
+      if (error) return localDeleted
+
+      return (data || []).map((p: any) => ({
+        id: p.id,
+        title: `${p.role} at ${p.company?.name || 'Recruiter'}`,
+        module: 'Placement Drives',
+        deleted_at: p.deleted_at || p.created_at,
+        deleted_by: p.deleted_by,
+        deleted_by_name: 'Placement Officer',
+        metadata: { CTC: `${p.package} LPA`, Location: p.location },
+        originalItem: p,
+      }))
+    } catch {
+      return localDeleted
+    }
+  },
+
+  async softDeletePlacement(id: string, userId?: string): Promise<boolean> {
+    const local = getLocalPlacements()
+    const updated = local.map((p) =>
+      p.id === id ? { ...p, is_deleted: true, deleted_at: new Date().toISOString(), deleted_by: userId } : p
+    )
+    saveLocalPlacements(updated)
+
+    if (isSupabaseConfigured()) {
+      try {
+        const { error } = await (supabase.from('placements') as any)
+          .update({ is_deleted: true, deleted_at: new Date().toISOString(), deleted_by: userId || null })
+          .eq('id', id)
+        return !error
+      } catch {
+        return true
+      }
+    }
+    return true
+  },
+
+  async restorePlacement(id: string): Promise<boolean> {
+    const local = getLocalPlacements()
+    const updated = local.map((p) =>
+      p.id === id ? { ...p, is_deleted: false, deleted_at: null, deleted_by: null } : p
+    )
+    saveLocalPlacements(updated)
+
+    if (isSupabaseConfigured()) {
+      try {
+        const { error } = await (supabase.from('placements') as any)
+          .update({ is_deleted: false, deleted_at: null, deleted_by: null })
+          .eq('id', id)
+        return !error
+      } catch {
+        return true
+      }
+    }
+    return true
+  },
+
+  async permanentDeletePlacement(id: string): Promise<boolean> {
+    const local = getLocalPlacements().filter((p) => p.id !== id)
+    saveLocalPlacements(local)
+
+    if (isSupabaseConfigured()) {
+      try {
+        const { error } = await supabase.from('placements').delete().eq('id', id)
+        return !error
+      } catch {
+        return true
+      }
+    }
+    return true
   },
 
   async applyForPlacement(placementId: string, studentId: string, resumeUrl?: string): Promise<boolean> {
@@ -100,106 +199,61 @@ export const placementService = {
     }
   },
 
-  async createPlacement(data: {
-    company_name: string
-    role: string
-    package_lpa: number
-    minimum_cgpa: number
-    maximum_backlogs: number
-    location: string
-    work_mode: string
-    description: string
-    application_deadline: string
-    required_skills: string[]
-    eligible_departments?: string[]
-    company_type?: string
-  }): Promise<Placement> {
-    const newP: Placement = {
-      id: 'placement-' + Date.now(),
-      company_id: 'comp-' + Date.now(),
-      role: data.role,
-      package_lpa: data.package_lpa,
-      package_ctc: `${data.package_lpa} LPA`,
-      location: data.location,
-      work_mode: data.work_mode as any,
-      description: data.description,
-      eligibility_criteria: {
-        min_cgpa: data.minimum_cgpa,
-        max_backlogs: data.maximum_backlogs,
-        departments: data.eligible_departments || ['CSE', 'ECE'],
-        courses: ['BTECH-CSE', 'BTECH-ECE'],
-        semesters: [5, 6, 7, 8],
-      },
-      required_skills: data.required_skills,
-      application_deadline: data.application_deadline,
-      deadline: data.application_deadline,
-      created_at: new Date().toISOString(),
-      company: {
-        id: 'comp-' + Date.now(),
-        name: data.company_name,
-        industry: data.company_type || 'Product-Based',
-      },
+  async getApplications(studentId?: string): Promise<PlacementApplication[]> {
+    if (!isSupabaseConfigured()) {
+      return studentId
+        ? MOCK_PLACEMENT_APPLICATIONS.filter((a) => a.student_id === studentId)
+        : MOCK_PLACEMENT_APPLICATIONS
     }
 
-    const local = getLocalPlacements()
-    saveLocalPlacements([newP, ...local])
-
-    if (isSupabaseConfigured()) {
-      try {
-        await (supabase.from('placements') as any).insert({
-          role: data.role,
-          package: data.package_lpa,
-          location: data.location,
-          work_mode: data.work_mode,
-          description: data.description,
-          minimum_cgpa: data.minimum_cgpa,
-          maximum_backlogs: data.maximum_backlogs,
-          application_deadline: data.application_deadline,
-          required_skills: data.required_skills,
-          eligible_departments: data.eligible_departments,
-        })
-      } catch {}
-    }
-
-    return newP
-  },
-
-  async updatePlacement(id: string, updates: Partial<Placement>): Promise<void> {
-    const local = getLocalPlacements()
-    const updated = local.map((p) => (p.id === id ? { ...p, ...updates } : p))
-    saveLocalPlacements(updated)
-
-    if (isSupabaseConfigured()) {
-      try {
-        await (supabase.from('placements') as any).update(updates).eq('id', id)
-      } catch {}
-    }
-  },
-
-  async deletePlacement(id: string): Promise<boolean> {
-    const local = getLocalPlacements()
-    const filtered = local.filter((p) => p.id !== id)
-    saveLocalPlacements(filtered)
-
-    if (isSupabaseConfigured()) {
-      try {
-        await (supabase.from('placements') as any).delete().eq('id', id)
-      } catch {}
-    }
-    return true
-  },
-
-  async withdrawApplication(placementId: string, studentId: string): Promise<boolean> {
-    if (!isSupabaseConfigured()) return true
     try {
-      const { error } = await supabase
+      let query = supabase
         .from('placement_applications')
-        .delete()
-        .eq('placement_id', placementId)
-        .eq('student_id', studentId)
-      return !error
+        .select(`
+          *,
+          placement:placements(
+            *,
+            company:companies(*)
+          )
+        `)
+        .order('applied_at', { ascending: false })
+
+      if (studentId) {
+        query = query.eq('student_id', studentId)
+      }
+
+      const { data, error } = await query
+      if (error) {
+        return studentId
+          ? MOCK_PLACEMENT_APPLICATIONS.filter((a) => a.student_id === studentId)
+          : MOCK_PLACEMENT_APPLICATIONS
+      }
+
+      return (data || []).map((app: any) => ({
+        id: app.id,
+        placement_id: app.placement_id,
+        student_id: app.student_id,
+        applied_at: app.applied_at,
+        status: app.status,
+        placement: app.placement
+          ? {
+              ...app.placement,
+              package_lpa: Number(app.placement.package),
+              company: app.placement.company,
+              eligibility_criteria: {
+                min_cgpa: Number(app.placement.minimum_cgpa),
+                max_backlogs: app.placement.maximum_backlogs || 0,
+                departments: app.placement.eligible_departments || [],
+                courses: ['BTECH-CSE'],
+                semesters: [6],
+              },
+            }
+          : undefined,
+      }))
     } catch {
-      return false
+      return studentId
+        ? MOCK_PLACEMENT_APPLICATIONS.filter((a) => a.student_id === studentId)
+        : MOCK_PLACEMENT_APPLICATIONS
     }
   },
 }

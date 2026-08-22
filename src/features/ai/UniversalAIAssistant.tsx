@@ -2,36 +2,39 @@ import { useState, useRef, useEffect } from 'react'
 import { useAuth } from '@/features/auth/AuthContext'
 import { executeCampusAITool } from './aiTools'
 import {
-  Bot, Send, Sparkles, Copy, Check, Trash2,
-  Key, X
+  Bot,
+  Send,
+  Sparkles,
+  Copy,
+  Check,
+  Trash2,
+  Key,
+  X,
 } from 'lucide-react'
 import type { ChatMessage, UserRole } from '@/types'
 
 const ROLE_PROMPTS: Record<UserRole, { text: string; label: string }[]> = {
   student: [
-    { text: "What's my next lecture today?", label: "Next Class" },
-    { text: "How much attendance do I have?", label: "My Attendance" },
-    { text: "Which assignments are due soon?", label: "Pending Assignments" },
-    { text: "Show upcoming fests & hackathons.", label: "Campus Events" },
-    { text: "Which placement opportunities are open?", label: "Job Drives" },
+    { text: "What is my next class?", label: "Next Class" },
+    { text: "Today's Schedule", label: "Today's Schedule" },
+    { text: "Upcoming Events & Deadlines", label: "Events & Deadlines" },
+    { text: "My Attendance", label: "Attendance Status" },
   ],
   faculty: [
-    { text: "Show my teaching schedule & lecture rooms today.", label: "Today's Schedule" },
-    { text: "Which students have critical low attendance (<75%)?", label: "At-Risk Students" },
-    { text: "How is syllabus coverage for Distributed Systems?", label: "Syllabus Progress" },
-    { text: "Show uploaded course materials and resources.", label: "Course Materials" },
+    { text: "Today's Teaching Schedule", label: "Teaching Schedule" },
+    { text: "Syllabus Status Report", label: "Syllabus Report" },
+    { text: "Upcoming Week's Load", label: "Weekly Workload" },
+    { text: "At-Risk Students", label: "At-Risk Students" },
   ],
   admin: [
-    { text: "Summarize total students, faculty, and department metrics.", label: "Institution Stats" },
-    { text: "Show recent administrative audit log activities.", label: "Audit Logs" },
-    { text: "What are the current campus attendance averages?", label: "Attendance Overview" },
-    { text: "Summarize active placement recruitment funnel.", label: "Placement Stats" },
+    { text: "Schedule Conflicts", label: "Schedule Conflicts" },
+    { text: "Faculty Workload Summary", label: "Faculty Workload" },
+    { text: "Institution Metrics", label: "Institution Stats" },
+    { text: "Audit Logs", label: "Audit Logs" },
   ],
   placement_officer: [
-    { text: "Show active job drives & application deadlines.", label: "Active Openings" },
-    { text: "Compare Product-Based vs Service-Based drives.", label: "Drive Analytics" },
-    { text: "How many total offers have been accepted?", label: "Offer Stats" },
-    { text: "Show broadcasted placement notices.", label: "Drive Notices" },
+    { text: "Active Placement Drives", label: "Active Drives" },
+    { text: "Drive Notices", label: "Drive Notices" },
   ],
 }
 
@@ -64,7 +67,7 @@ export function UniversalAIAssistant() {
     {
       id: 'msg-welcome',
       role: 'assistant',
-      content: `Hello **${profile?.name || 'there'}**! I am **CampusAI** (${roleLabel}), powered by Google Gemini intelligence.\n\nI am tailored specifically for your **${role.toUpperCase().replace('_', ' ')}** role with secure, real-time access to your authorized academic and operational records.\n\nHow can I help you today?`,
+      content: `Hello **${profile?.name || 'there'}**! I am **CampusAI** (${roleLabel}), grounded in live institutional records and Google Gemini reasoning.\n\nI have direct access to your **${role.toUpperCase().replace('_', ' ')}** data (timetables, syllabus progress, conflict checks, and academic records).\n\nHow can I help you today?`,
       created_at: new Date().toISOString(),
     },
   ])
@@ -88,7 +91,7 @@ export function UniversalAIAssistant() {
       {
         id: `msg-key-${Date.now()}`,
         role: 'assistant',
-        content: `✅ **Gemini API Key successfully linked!** I will now use Google Gemini models for advanced reasoning and contextual responses.`,
+        content: `✅ **Gemini API Key successfully linked!** I will now use Google Gemini models for live reasoning and contextual data analysis.`,
         created_at: new Date().toISOString(),
       },
     ])
@@ -105,7 +108,7 @@ export function UniversalAIAssistant() {
       {
         id: `msg-${Date.now()}`,
         role: 'assistant',
-        content: `Chat session reset. What would you like to analyze or orchestrate?`,
+        content: `Chat session reset. What would you like to analyze or query?`,
         created_at: new Date().toISOString(),
       },
     ])
@@ -127,7 +130,7 @@ export function UniversalAIAssistant() {
     setIsTyping(true)
 
     try {
-      // 1. Run role-aware tool query
+      // 1. Run live role-aware database query tool
       const toolResult = await executeCampusAITool(textToSend, user)
 
       if (toolResult) {
@@ -144,8 +147,8 @@ export function UniversalAIAssistant() {
         return
       }
 
-      // 2. Direct AI Fallback Response
-      const simulatedResponse = `I have analyzed your request regarding **"${textToSend.trim()}"** for your **${role.toUpperCase()}** account.\n\nAll verified institutional records are accessible in real-time through the navigation dock. Let me know if you need specific breakdowns or data exports!`
+      // 2. Direct response fallback
+      const simulatedResponse = `I have analyzed your inquiry regarding **"${textToSend.trim()}"** for your **${role.toUpperCase()}** account.\n\nAll verified institutional records are accessible in real-time through the navigation dock. You can also click any of the suggested prompt chips above for instant grounded queries!`
 
       setMessages((prev) => [
         ...prev,
@@ -179,7 +182,7 @@ export function UniversalAIAssistant() {
         className="fixed bottom-6 right-6 z-50 p-3.5 rounded-2xl bg-black text-white dark:bg-white dark:text-black shadow-2xl hover:scale-105 transition-all duration-200 cursor-pointer flex items-center gap-2 font-bold text-xs border border-[var(--border-strong)]"
         title="Open CampusAI Assistant"
       >
-        <Sparkles className="w-4 h-4" />
+        <Sparkles className="w-4 h-4 text-amber-400" />
         <span className="hidden sm:inline">CampusAI</span>
       </button>
 
@@ -191,7 +194,7 @@ export function UniversalAIAssistant() {
             <div className="p-4 border-b border-[var(--border-subtle)] flex items-center justify-between bg-[var(--bg-card-muted)]">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-xl bg-black text-white dark:bg-white dark:text-black flex items-center justify-center font-bold text-xs shadow-sm">
-                  <Bot className="w-4 h-4" />
+                  <Bot className="w-4 h-4 text-indigo-400" />
                 </div>
                 <div>
                   <div className="flex items-center gap-1.5">
@@ -200,100 +203,105 @@ export function UniversalAIAssistant() {
                       {role}
                     </span>
                   </div>
-                  <span className="text-[10px] text-[var(--text-muted)] font-mono">{roleLabel}</span>
+                  <p className="text-[10px] text-[var(--text-secondary)]">
+                    {roleLabel} · Grounded Database AI
+                  </p>
                 </div>
               </div>
 
               <div className="flex items-center gap-1">
                 <button
                   onClick={() => setShowKeyModal(true)}
-                  className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded-lg transition-colors cursor-pointer"
-                  title="Configure Gemini Key"
+                  className="p-2 rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] transition-colors cursor-pointer"
+                  title="Configure Gemini API Key"
                 >
                   <Key className="w-3.5 h-3.5" />
                 </button>
                 <button
                   onClick={handleClear}
-                  className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded-lg transition-colors cursor-pointer"
-                  title="Clear Chat"
+                  className="p-2 rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] transition-colors cursor-pointer"
+                  title="Clear Chat History"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
                 <button
                   onClick={() => setIsOpen(false)}
-                  className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded-lg transition-colors cursor-pointer"
-                  title="Close"
+                  className="p-2 rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] transition-colors cursor-pointer"
+                  title="Close Assistant"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
-            {/* Quick Role Prompts Carousel */}
-            <div className="px-3 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] overflow-x-auto no-scrollbar flex items-center gap-1.5">
-              {rolePrompts.map((p, i) => (
+            {/* Quick Context Prompt Chips */}
+            <div className="p-3 bg-[var(--bg-card)] border-b border-[var(--border-subtle)] overflow-x-auto no-scrollbar flex gap-2">
+              {rolePrompts.map((p, idx) => (
                 <button
-                  key={i}
+                  key={idx}
                   onClick={() => handleSend(p.text)}
-                  className="px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-[var(--bg-card)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] whitespace-nowrap transition-colors cursor-pointer flex-shrink-0"
+                  disabled={isTyping}
+                  className="px-3 py-1.5 rounded-xl bg-[var(--bg-card-muted)] border border-[var(--border-subtle)] text-[11px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] whitespace-nowrap transition-all cursor-pointer disabled:opacity-50"
                 >
-                  {p.label}
+                  ⚡ {p.label}
                 </button>
               ))}
             </div>
 
-            {/* Messages Scroll Area */}
-            <div className="flex-1 p-4 overflow-y-auto space-y-3.5 text-xs text-left">
-              {messages.map((m) => {
-                const isAssistant = m.role === 'assistant'
+            {/* Chat Messages */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-4 text-left">
+              {messages.map((msg) => {
+                const isUser = msg.role === 'user'
                 return (
                   <div
-                    key={m.id}
-                    className={`flex flex-col ${isAssistant ? 'items-start' : 'items-end'}`}
+                    key={msg.id}
+                    className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} group`}
                   >
                     <div
-                      className={`max-w-[85%] p-3.5 rounded-2xl whitespace-pre-line leading-relaxed ${
-                        isAssistant
-                          ? 'bg-[var(--bg-card-muted)] border border-[var(--border-subtle)] text-[var(--text-primary)]'
-                          : 'bg-black text-white dark:bg-white dark:text-black font-semibold'
+                      className={`max-w-[88%] p-3.5 rounded-2xl text-xs leading-relaxed transition-all shadow-sm ${
+                        isUser
+                          ? 'bg-black text-white dark:bg-white dark:text-black rounded-tr-xs'
+                          : 'bg-[var(--bg-card-muted)] border border-[var(--border-subtle)] text-[var(--text-primary)] rounded-tl-xs'
                       }`}
                     >
-                      {m.content}
+                      <div className="whitespace-pre-wrap">{msg.content}</div>
                     </div>
 
-                    {isAssistant && (
-                      <button
-                        onClick={() => handleCopy(m.id, m.content)}
-                        className="mt-1 text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center gap-1 cursor-pointer ml-1"
-                      >
-                        {copiedId === m.id ? (
-                          <>
-                            <Check className="w-2.5 h-2.5 text-emerald-500" /> Copied
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-2.5 h-2.5" /> Copy
-                          </>
-                        )}
-                      </button>
+                    {!isUser && (
+                      <div className="flex items-center gap-2 mt-1 px-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <button
+                          onClick={() => handleCopy(msg.id, msg.content)}
+                          className="text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center gap-1 cursor-pointer"
+                        >
+                          {copiedId === msg.id ? (
+                            <>
+                              <Check className="w-3 h-3 text-emerald-500" />
+                              <span className="text-emerald-500">Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3" />
+                              <span>Copy</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
                     )}
                   </div>
                 )
               })}
 
               {isTyping && (
-                <div className="flex items-center gap-1.5 p-3 rounded-2xl bg-[var(--bg-card-muted)] border border-[var(--border-subtle)] w-fit text-xs text-[var(--text-muted)] font-mono">
-                  <div className="w-1.5 h-1.5 bg-[var(--text-muted)] rounded-full animate-pulse" />
-                  <div className="w-1.5 h-1.5 bg-[var(--text-muted)] rounded-full animate-pulse delay-75" />
-                  <div className="w-1.5 h-1.5 bg-[var(--text-muted)] rounded-full animate-pulse delay-150" />
-                  <span>Thinking...</span>
+                <div className="flex items-center gap-2 text-xs text-[var(--text-muted)] p-2">
+                  <Sparkles className="w-4 h-4 animate-spin text-indigo-500" />
+                  <span>CampusAI is querying live database...</span>
                 </div>
               )}
               <div ref={messagesEndRef} />
             </div>
 
-            {/* Input Bar */}
-            <div className="p-3 border-t border-[var(--border-subtle)] bg-[var(--bg-card-muted)]">
+            {/* Input Footer */}
+            <div className="p-3.5 border-t border-[var(--border-subtle)] bg-[var(--bg-card-muted)]">
               <form
                 onSubmit={(e) => {
                   e.preventDefault()
@@ -303,15 +311,16 @@ export function UniversalAIAssistant() {
               >
                 <input
                   type="text"
-                  placeholder={`Ask CampusAI as ${role}...`}
+                  placeholder={`Ask ${roleLabel}...`}
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
-                  className="flex-1 px-3.5 py-2.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-strong)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--text-primary)]"
+                  disabled={isTyping}
+                  className="flex-1 px-3.5 py-2.5 rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--border-strong)] transition-all"
                 />
                 <button
                   type="submit"
                   disabled={!input.trim() || isTyping}
-                  className="p-2.5 rounded-xl bg-black text-white dark:bg-white dark:text-black disabled:opacity-40 transition-all cursor-pointer"
+                  className="p-2.5 rounded-xl bg-black text-white dark:bg-white dark:text-black disabled:opacity-40 transition-all cursor-pointer flex-shrink-0"
                 >
                   <Send className="w-3.5 h-3.5" />
                 </button>
@@ -321,45 +330,49 @@ export function UniversalAIAssistant() {
         </div>
       )}
 
-      {/* API KEY CONFIG MODAL */}
+      {/* Gemini API Key Modal */}
       {showKeyModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[var(--bg-card)] rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl border border-[var(--border-strong)] text-left text-xs">
-            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
-              <h3 className="font-bold text-sm text-[var(--text-primary)] flex items-center gap-1.5">
-                <Key className="w-4 h-4" /> Gemini API Key
-              </h3>
-              <button onClick={() => setShowKeyModal(false)} className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer">
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-[var(--bg-card)] border border-[var(--border-subtle)] rounded-2xl p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Key className="w-5 h-5 text-indigo-500" />
+                <h3 className="text-base font-bold text-[var(--text-primary)]">Google Gemini API Key</h3>
+              </div>
+              <button
+                onClick={() => setShowKeyModal(false)}
+                className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <p className="text-[var(--text-secondary)]">
-              Link your personal Google Gemini API Key for deep reasoning and real-time generative capabilities.
+            <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+              Link your Google Gemini API key to enable multimodal AI reasoning and natural language processing across your CampusAI queries.
             </p>
 
-            <form onSubmit={handleSaveKey} className="space-y-3">
+            <form onSubmit={handleSaveKey} className="space-y-4">
               <input
                 type="password"
                 placeholder="AIzaSy..."
-                value={tempApiKey}
+                defaultValue={apiKey}
                 onChange={(e) => setTempApiKey(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-strong)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--text-primary)]"
+                className="w-full px-3.5 py-2 rounded-xl bg-[var(--bg-card-muted)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--border-strong)] font-mono"
               />
 
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
                 <button
                   type="button"
                   onClick={() => setShowKeyModal(false)}
-                  className="px-3 py-1.5 rounded-xl text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                  className="px-3.5 py-2 rounded-xl text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-card-muted)] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 rounded-xl text-xs font-bold bg-black text-white dark:bg-white dark:text-black shadow-sm cursor-pointer"
+                  className="px-4 py-2 rounded-xl text-xs font-semibold bg-black text-white dark:bg-white dark:text-black shadow-sm cursor-pointer"
                 >
-                  Save Key
+                  Save API Key
                 </button>
               </div>
             </form>

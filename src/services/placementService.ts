@@ -256,4 +256,67 @@ export const placementService = {
         : MOCK_PLACEMENT_APPLICATIONS
     }
   },
+
+  async createPlacement(data: any): Promise<any> {
+    const local = getLocalPlacements()
+    const newP: Placement = {
+      id: `plc-${Date.now()}`,
+      company_id: data.company_id || 'comp-1',
+      role: data.role || data.title,
+      package_lpa: Number(data.package_lpa || data.package || 10),
+      location: data.location || 'Bangalore',
+      work_mode: data.work_mode || 'hybrid',
+      description: data.description || '',
+      eligibility_criteria: data.eligibility_criteria || {
+        min_cgpa: Number(data.min_cgpa || 7.0),
+        max_backlogs: 0,
+        departments: ['CSE'],
+        courses: ['BTECH-CSE'],
+        semesters: [6],
+      },
+      required_skills: data.required_skills || [],
+      application_deadline: data.application_deadline || data.deadline || new Date().toISOString(),
+      created_at: new Date().toISOString(),
+      is_deleted: false,
+    }
+    local.unshift(newP)
+    saveLocalPlacements(local)
+
+    if (isSupabaseConfigured()) {
+      try {
+        const { data: inserted } = await (supabase.from('placements') as any)
+          .insert({
+            company_id: newP.company_id,
+            role: newP.role,
+            package: newP.package_lpa,
+            location: newP.location,
+            work_mode: newP.work_mode,
+            description: newP.description,
+            minimum_cgpa: newP.eligibility_criteria.min_cgpa,
+            application_deadline: newP.application_deadline,
+            is_deleted: false,
+          })
+          .select()
+          .single()
+        return inserted || newP
+      } catch {
+        return newP
+      }
+    }
+    return newP
+  },
+
+  async withdrawApplication(placementId: string, studentId: string): Promise<boolean> {
+    if (!isSupabaseConfigured()) return true
+    try {
+      const { error } = await supabase
+        .from('placement_applications')
+        .delete()
+        .eq('placement_id', placementId)
+        .eq('student_id', studentId)
+      return !error
+    } catch {
+      return false
+    }
+  },
 }

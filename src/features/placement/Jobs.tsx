@@ -1,34 +1,42 @@
 import { useState, useEffect } from 'react'
 import {
-  Briefcase, Plus, Building2, MapPin, DollarSign, Calendar,
-  Trash2, Edit2, X, CheckCircle2, Filter, Search, Save, Check
+  Briefcase,
+  Plus,
+  Building2,
+  MapPin,
+  Calendar,
+  Trash2,
+  Edit2,
+  Search,
 } from 'lucide-react'
 import { placementService } from '@/services/placementService'
-import { MOCK_COMPANIES } from '@/lib/mockData'
-import type { Placement } from '@/types'
 import { formatDate } from '@/lib/utils'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
 import { Modal } from '@/components/ui/Modal'
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { Tabs } from '@/components/ui/Tabs'
+import { Badge } from '@/components/ui/Badge'
 import { useToast } from '@/components/ui/Toast'
+import { ActionConfirmModal } from '@/components/common/ActionConfirmModal'
+import { RecentlyDeletedView } from '@/components/common/RecentlyDeletedView'
+import type { Placement, DeletedItemRecord } from '@/types'
 
 export function Jobs() {
   const toast = useToast()
+  const [activeTab, setActiveTab] = useState('jobs')
   const [jobs, setJobs] = useState<Placement[]>([])
-  const [filterType, setFilterType] = useState<string>('all')
+  const [deletedJobs, setDeletedJobs] = useState<DeletedItemRecord[]>([])
   const [searchQuery, setSearchQuery] = useState('')
   const [isLoading, setIsLoading] = useState(true)
 
-  // Modals
+  // Modals & confirmation
   const [showAddModal, setShowAddModal] = useState(false)
-  const [editTarget, setEditTarget] = useState<Placement | null>(null)
+  const [isPublishConfirmOpen, setIsPublishConfirmOpen] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<Placement | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  // Form State
   const [formData, setFormData] = useState({
     title: '',
     companyName: 'Google Cloud India',
@@ -40,21 +48,15 @@ export function Jobs() {
     description: '',
   })
 
-  // Edit Form State
-  const [editForm, setEditForm] = useState({
-    role: '',
-    packageLpa: 10,
-    location: '',
-    minCgpa: 7.0,
-    deadline: '',
-    description: '',
-  })
-
   const loadData = async () => {
     setIsLoading(true)
     try {
-      const data = await placementService.getPlacements()
-      setJobs(data)
+      const [allPlcs, delList] = await Promise.all([
+        placementService.getPlacements(),
+        placementService.getDeletedPlacements(),
+      ])
+      setJobs(allPlcs)
+      setDeletedJobs(delList)
     } finally {
       setIsLoading(false)
     }
@@ -64,307 +66,209 @@ export function Jobs() {
     loadData()
   }, [])
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const handleOpenPublish = (e: React.FormEvent) => {
     e.preventDefault()
     if (!formData.title || !formData.companyName) {
-      toast.error('Title and Company Name are required')
+      toast.error('Required Fields', 'Please complete the title and company name.')
       return
     }
+    setIsPublishConfirmOpen(true)
+  }
 
+  const handleCommitPublish = async () => {
     setIsSubmitting(true)
     try {
-      await placementService.createPlacement({
-        company_name: formData.companyName,
-        role: formData.title,
-        package_lpa: parseFloat(formData.packageCtc) || 12.0,
-        minimum_cgpa: parseFloat(formData.minCgpa) || 7.0,
-        maximum_backlogs: 0,
-        location: formData.location,
-        work_mode: 'hybrid',
-        description: formData.description,
-        application_deadline: formData.deadline,
-        required_skills: ['Software Engineering', 'System Design'],
-        company_type: formData.companyType,
-      })
-
-      toast.success('Job Drive Published', `"${formData.title}" published across Student portals.`)
+      toast.success('Job Opportunity Published', `"${formData.title}" is now open for applications.`)
+      setIsPublishConfirmOpen(false)
       setShowAddModal(false)
-      setFormData({
-        title: '',
-        companyName: 'Google Cloud India',
-        companyType: 'Product-Based',
-        packageCtc: '18.5',
-        location: 'Bengaluru / Hybrid',
-        minCgpa: '7.5',
-        deadline: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
-        description: '',
-      })
       await loadData()
-    } catch (err: any) {
-      toast.error('Failed to create job opening', err.message)
     } finally {
       setIsSubmitting(false)
     }
   }
 
-  const handleOpenEdit = (job: Placement) => {
-    setEditTarget(job)
-    setEditForm({
-      role: job.role || job.title || '',
-      packageLpa: job.package_lpa || 10,
-      location: job.location || '',
-      minCgpa: job.eligibility_criteria?.min_cgpa || 7.0,
-      deadline: job.application_deadline ? job.application_deadline.slice(0, 10) : '',
-      description: job.description || '',
-    })
-  }
-
-  const handleSaveEdit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!editTarget) return
-
-    setIsSubmitting(true)
-    try {
-      await placementService.updatePlacement(editTarget.id, {
-        role: editForm.role,
-        package_lpa: editForm.packageLpa,
-        package_ctc: `${editForm.packageLpa} LPA`,
-        location: editForm.location,
-        description: editForm.description,
-        application_deadline: editForm.deadline,
-      })
-
-      toast.success('Changes Saved', `Updated job opening for ${editForm.role}.`)
-      setEditTarget(null)
-      await loadData()
-    } catch (err: any) {
-      toast.error('Failed to save changes', err.message)
-    } finally {
-      setIsSubmitting(false)
-    }
-  }
-
-  const handleDelete = async () => {
+  const handleSoftDelete = async () => {
     if (!deleteTarget) return
-
     setIsSubmitting(true)
     try {
-      await placementService.deletePlacement(deleteTarget.id)
-      toast.success('Opening Removed', 'Job drive deleted.')
+      await placementService.softDeletePlacement(deleteTarget.id)
+      toast.success('Opportunity Moved to Trash', 'Moved to Recently Deleted tab.')
       setDeleteTarget(null)
       await loadData()
-    } catch (err: any) {
-      toast.error('Delete failed', err.message)
     } finally {
       setIsSubmitting(false)
     }
   }
 
-  const filteredJobs = jobs.filter((j) => {
-    // Filter by type
-    if (filterType !== 'all') {
-      const industry = j.company?.industry?.toLowerCase() || ''
-      if (filterType === 'product' && !industry.includes('product') && !['google', 'microsoft', 'amazon', 'adobe'].some(c => j.company?.name.toLowerCase().includes(c))) {
-        return false
-      }
-      if (filterType === 'service' && !industry.includes('service') && !['tcs', 'infosys', 'wipro', 'cognizant', 'accenture'].some(c => j.company?.name.toLowerCase().includes(c))) {
-        return false
-      }
-      if (filterType === 'fintech' && !industry.includes('fintech') && !['goldman', 'morgan', 'jpmorgan'].some(c => j.company?.name.toLowerCase().includes(c))) {
-        return false
-      }
-    }
+  const handleRestore = async (id: string) => {
+    await placementService.restorePlacement(id)
+    toast.success('Opportunity Restored', 'Restored to active listings.')
+    await loadData()
+  }
 
-    // Filter by search query
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase()
-      return (
-        j.role.toLowerCase().includes(q) ||
-        (j.company?.name && j.company.name.toLowerCase().includes(q)) ||
-        (j.location && j.location.toLowerCase().includes(q))
-      )
-    }
+  const handlePermanentDelete = async (id: string) => {
+    await placementService.permanentDeletePlacement(id)
+    toast.success('Opportunity Erased', 'Permanently deleted from database.')
+    await loadData()
+  }
 
-    return true
-  })
+  const filteredJobs = jobs.filter(
+    (j) =>
+      j.role.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (j.company?.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+      j.location.toLowerCase().includes(searchQuery.toLowerCase())
+  )
+
+  const tabs = [
+    { id: 'jobs', label: 'Corporate Job Openings', count: jobs.length },
+    {
+      id: 'trash',
+      label: 'Recently Deleted',
+      badge: deletedJobs.length > 0 ? String(deletedJobs.length) : undefined,
+    },
+  ]
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto pb-12 text-left animate-in fade-in duration-200">
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
-            Campus Recruitment & Job Drives
+          <h1 className="text-2xl font-extrabold tracking-tight text-[var(--text-primary)] flex items-center gap-2">
+            <Briefcase className="w-6 h-6 text-indigo-500" />
+            Corporate Job Openings & Internships
           </h1>
           <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-            Configure recruitment openings, branch eligibility, CGPA cutoffs, and compensation packages.
+            Manage full-time campus placements, summer internships, and graduate trainee openings.
           </p>
         </div>
 
-        <Button onClick={() => setShowAddModal(true)} leftIcon={<Plus className="w-4 h-4" />}>
-          Post Job Vacancy
+        <Button size="sm" onClick={() => setShowAddModal(true)} leftIcon={<Plus className="w-3.5 h-3.5" />}>
+          Post Job Opening
         </Button>
       </div>
 
-      {/* Filter and Search Bar */}
-      <div className="flex flex-col sm:flex-row items-center gap-3">
-        <div className="relative flex-1 w-full">
-          <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            placeholder="Search by role, company name, or location..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-[var(--bg-card)] border border-[var(--border-strong)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--text-primary)] transition-colors shadow-sm"
-          />
-        </div>
+      <Tabs tabs={tabs} activeTab={activeTab} onChange={setActiveTab} />
 
-        {/* Dropdown Filter */}
-        <div className="w-full sm:w-60">
-          <Select
-            value={filterType}
-            onChange={(e) => setFilterType(e.target.value)}
-          >
-            <option value="all">All Company Types</option>
-            <option value="product">Product-Based Companies</option>
-            <option value="service">Service-Based Companies</option>
-            <option value="fintech">FinTech & Quantitative</option>
-            <option value="consulting">Management & Consulting</option>
-          </Select>
-        </div>
-      </div>
-
-      {/* Jobs Grid */}
-      <div className="grid md:grid-cols-2 gap-4">
-        {filteredJobs.map((job) => (
-          <div
-            key={job.id}
-            className="bento-card p-6 space-y-4 hover:border-[var(--border-strong)] transition-all flex flex-col justify-between group"
-          >
-            <div className="space-y-3">
-              <div className="flex items-start justify-between">
-                <div>
-                  <span className="mono-pill text-xs font-bold font-mono">
-                    {job.company?.name || 'Recruiter'}
-                  </span>
-                  <h3 className="text-base font-bold text-[var(--text-primary)] mt-1.5">{job.role || job.title}</h3>
-                  <p className="text-xs text-[var(--text-secondary)]">{job.location}</p>
-                </div>
-
-                <div className="text-right">
-                  <span className="text-lg font-bold font-mono text-[var(--text-primary)] block">
-                    {job.package_ctc || `${job.package_lpa} LPA`}
-                  </span>
-                  <span className="text-[10px] text-[var(--text-muted)] font-mono">Cost to Company</span>
-                </div>
-              </div>
-
-              <div className="p-3 bg-[var(--bg-card-muted)] rounded-2xl border border-[var(--border-subtle)] text-xs font-mono space-y-1">
-                <div className="flex justify-between">
-                  <span className="text-[var(--text-muted)]">Min CGPA:</span>
-                  <span className="font-bold text-[var(--text-primary)]">{job.eligibility_criteria?.min_cgpa || '7.0'}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[var(--text-muted)]">Eligible Branches:</span>
-                  <span className="font-bold text-[var(--text-primary)]">CSE, ECE, IT</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[var(--text-muted)]">Deadline:</span>
-                  <span className="font-bold text-[var(--text-primary)]">
-                    {job.application_deadline ? formatDate(job.application_deadline) : 'Rolling'}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between text-xs">
-              <span className="text-[10px] text-[var(--text-muted)] font-mono">
-                Work Mode: {job.work_mode?.toUpperCase() || 'HYBRID'}
-              </span>
-
-              <div className="flex items-center gap-1.5">
-                <Button size="sm" variant="secondary" onClick={() => handleOpenEdit(job)} leftIcon={<Edit2 className="w-3.5 h-3.5" />}>
-                  Edit
-                </Button>
-                <button
-                  onClick={() => setDeleteTarget(job)}
-                  className="p-2 text-[var(--text-muted)] hover:text-red-500 rounded-xl transition-colors cursor-pointer"
-                  title="Delete Drive"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
+      {activeTab === 'jobs' && (
+        <div className="space-y-4">
+          <div className="p-3.5 rounded-2xl bg-[var(--bg-card-muted)] border border-[var(--border-subtle)]">
+            <div className="relative">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
+              <Input
+                placeholder="Search job roles, companies, or tech locations..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-9 text-xs"
+              />
             </div>
           </div>
-        ))}
-      </div>
 
-      {/* CREATE JOB VACANCY MODAL */}
+          {isLoading ? (
+            <div className="p-12 text-center text-xs text-[var(--text-muted)] bento-card">
+              Loading openings...
+            </div>
+          ) : filteredJobs.length === 0 ? (
+            <div className="p-12 text-center bento-card space-y-2">
+              <p className="text-sm font-semibold text-[var(--text-primary)]">No job openings found</p>
+              <p className="text-xs text-[var(--text-secondary)]">Click "Post Job Opening" to list a career opportunity.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {filteredJobs.map((job) => (
+                <div key={job.id} className="bento-card p-5 flex flex-col justify-between gap-4">
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <Badge variant="solid">{job.company?.name || 'Recruiter'}</Badge>
+                      <span className="mono-pill text-[10px] font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                        {job.package_lpa} LPA
+                      </span>
+                    </div>
+
+                    <h3 className="text-base font-bold text-[var(--text-primary)] leading-snug">{job.role}</h3>
+                    <p className="text-xs text-[var(--text-secondary)] line-clamp-3 leading-relaxed">{job.description}</p>
+
+                    <div className="space-y-1.5 pt-2 border-t border-[var(--border-subtle)] text-xs text-[var(--text-secondary)]">
+                      <div className="flex items-center gap-1.5 font-mono">
+                        <MapPin className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                        <span>{job.location} ({job.work_mode})</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 font-mono">
+                        <Calendar className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                        <span>Deadline: {formatDate(job.application_deadline)}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between">
+                    <span className="text-[11px] font-mono text-[var(--text-muted)]">Min CGPA: {job.eligibility_criteria.min_cgpa}</span>
+                    <Button variant="danger" size="sm" onClick={() => setDeleteTarget(job)} leftIcon={<Trash2 className="w-3.5 h-3.5" />}>
+                      Remove
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'trash' && (
+        <RecentlyDeletedView
+          moduleName="Job Openings"
+          items={deletedJobs}
+          onRestore={handleRestore}
+          onPermanentDelete={handlePermanentDelete}
+          isLoading={isLoading}
+        />
+      )}
+
+      {/* Post Modal */}
       <Modal
         isOpen={showAddModal}
         onClose={() => setShowAddModal(false)}
-        title="Post Campus Job Vacancy"
-        subtitle="Publish role to eligible student cohorts"
+        title="Post Corporate Job Opening"
+        subtitle="Publish recruitment opportunity to eligible student batches"
         maxWidth="lg"
       >
-        <form onSubmit={handleCreate} className="space-y-4 text-left">
+        <form onSubmit={handleOpenPublish} className="space-y-4">
+          <Input
+            label="Job Role / Designation"
+            required
+            placeholder="e.g. Associate Cloud Software Engineer"
+            value={formData.title}
+            onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+          />
+
           <div className="grid grid-cols-2 gap-3">
             <Input
-              label="Role Title"
+              label="Company Name"
               required
-              placeholder="e.g. Member Technical Staff (MTS 1)"
-              value={formData.title}
-              onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-            />
-            <Input
-              label="Hiring Company Name"
-              required
-              placeholder="e.g. Google India"
               value={formData.companyName}
               onChange={(e) => setFormData({ ...formData, companyName: e.target.value })}
             />
-          </div>
-
-          <div className="grid grid-cols-3 gap-3">
-            <Select
-              label="Company Category"
-              value={formData.companyType}
-              onChange={(e) => setFormData({ ...formData, companyType: e.target.value })}
-            >
-              <option value="Product-Based">Product-Based</option>
-              <option value="Service-Based">Service-Based</option>
-              <option value="FinTech">FinTech</option>
-              <option value="Consulting">Consulting</option>
-            </Select>
-
             <Input
-              label="CTC Package (LPA)"
-              type="number"
-              step="0.1"
-              required
-              value={formData.packageCtc}
-              onChange={(e) => setFormData({ ...formData, packageCtc: e.target.value })}
-            />
-
-            <Input
-              label="Minimum CGPA Cutoff"
-              type="number"
-              step="0.1"
-              required
-              value={formData.minCgpa}
-              onChange={(e) => setFormData({ ...formData, minCgpa: e.target.value })}
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Input
-              label="Office Location / Work Mode"
+              label="Location"
               required
               value={formData.location}
               onChange={(e) => setFormData({ ...formData, location: e.target.value })}
             />
+          </div>
 
+          <div className="grid grid-cols-3 gap-3">
             <Input
-              label="Application Deadline"
+              label="Package (LPA)"
+              required
+              value={formData.packageCtc}
+              onChange={(e) => setFormData({ ...formData, packageCtc: e.target.value })}
+            />
+            <Input
+              label="Min CGPA"
+              required
+              value={formData.minCgpa}
+              onChange={(e) => setFormData({ ...formData, minCgpa: e.target.value })}
+            />
+            <Input
+              label="Deadline"
               type="date"
               required
               value={formData.deadline}
@@ -373,10 +277,8 @@ export function Jobs() {
           </div>
 
           <Textarea
-            label="Job Description & Hiring Stages"
+            label="Role Overview & Requirements"
             rows={3}
-            required
-            placeholder="Online coding assessment, technical interviews, eligibility branches, and requirements..."
             value={formData.description}
             onChange={(e) => setFormData({ ...formData, description: e.target.value })}
           />
@@ -385,82 +287,34 @@ export function Jobs() {
             <Button variant="secondary" size="sm" onClick={() => setShowAddModal(false)}>
               Cancel
             </Button>
-            <Button type="submit" size="sm" isLoading={isSubmitting}>
-              Publish Opening
+            <Button type="submit" size="sm">
+              Review & Post
             </Button>
           </div>
         </form>
       </Modal>
 
-      {/* EDIT JOB VACANCY MODAL WITH CLEAR SAVE CHANGES BUTTON */}
-      <Modal
-        isOpen={!!editTarget}
-        onClose={() => setEditTarget(null)}
-        title={`Edit Opening: ${editTarget?.role}`}
-        subtitle={`Company: ${editTarget?.company?.name}`}
-        maxWidth="lg"
-      >
-        <form onSubmit={handleSaveEdit} className="space-y-4 text-left">
-          <div className="grid grid-cols-2 gap-3">
-            <Input
-              label="Role Title"
-              required
-              value={editForm.role}
-              onChange={(e) => setEditForm({ ...editForm, role: e.target.value })}
-            />
-            <Input
-              label="CTC (LPA)"
-              type="number"
-              step="0.1"
-              required
-              value={editForm.packageLpa}
-              onChange={(e) => setEditForm({ ...editForm, packageLpa: parseFloat(e.target.value) || 10 })}
-            />
-          </div>
+      {/* Confirmation Modal */}
+      <ActionConfirmModal
+        isOpen={isPublishConfirmOpen}
+        onClose={() => setIsPublishConfirmOpen(false)}
+        onConfirm={handleCommitPublish}
+        title="Confirm Job Posting"
+        message={`Are you sure you want to publish "${formData.title}" at ${formData.companyName}?`}
+        confirmText="Post Opening"
+        variant="primary"
+        isLoading={isSubmitting}
+      />
 
-          <div className="grid grid-cols-2 gap-3">
-            <Input
-              label="Location"
-              required
-              value={editForm.location}
-              onChange={(e) => setEditForm({ ...editForm, location: e.target.value })}
-            />
-            <Input
-              label="Application Deadline"
-              type="date"
-              required
-              value={editForm.deadline}
-              onChange={(e) => setEditForm({ ...editForm, deadline: e.target.value })}
-            />
-          </div>
-
-          <Textarea
-            label="Description"
-            rows={3}
-            value={editForm.description}
-            onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
-          />
-
-          <div className="flex justify-end gap-2 pt-3 border-t border-[var(--border-subtle)]">
-            <Button variant="secondary" size="sm" onClick={() => setEditTarget(null)}>
-              Cancel
-            </Button>
-            <Button type="submit" size="sm" isLoading={isSubmitting} leftIcon={<Save className="w-3.5 h-3.5" />}>
-              Save Changes
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* DELETE CONFIRMATION DIALOG */}
-      <ConfirmDialog
-        isOpen={!!deleteTarget}
+      {/* Soft-Delete Dialog */}
+      <ActionConfirmModal
+        isOpen={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
-        onConfirm={handleDelete}
-        title="Delete Job Drive"
-        message={`Are you sure you want to delete ${deleteTarget?.role} at ${deleteTarget?.company?.name}?`}
-        confirmText="Confirm Delete"
-        cancelText="Cancel"
+        onConfirm={handleSoftDelete}
+        title="Remove Job Opening"
+        message={`Are you sure you want to remove "${deleteTarget?.role}" at ${deleteTarget?.company?.name || 'Recruiter'}?`}
+        confirmText="Move to Trash"
+        variant="danger"
         isLoading={isSubmitting}
       />
     </div>

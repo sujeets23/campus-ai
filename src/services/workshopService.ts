@@ -2,7 +2,7 @@ import { supabase, isSupabaseConfigured } from '@/lib/supabase'
 import { MOCK_WORKSHOPS } from '@/lib/mockData'
 import type { Workshop, DeletedItemRecord } from '@/types'
 
-const LOCAL_WORKSHOPS = MOCK_WORKSHOPS.map((w) => ({ ...w, is_deleted: false }))
+const LOCAL_WORKSHOPS: Workshop[] = MOCK_WORKSHOPS.map((w) => ({ ...w, is_deleted: false }))
 
 export const workshopService = {
   async getWorkshops(studentId?: string): Promise<Workshop[]> {
@@ -59,7 +59,7 @@ export const workshopService = {
   },
 
   async getDeletedWorkshops(): Promise<DeletedItemRecord[]> {
-    const localDeleted = LOCAL_WORKSHOPS.filter((w) => w.is_deleted).map((w) => ({
+    const localDeleted: DeletedItemRecord[] = LOCAL_WORKSHOPS.filter((w) => w.is_deleted).map((w) => ({
       id: w.id,
       title: w.title,
       module: 'Workshops',

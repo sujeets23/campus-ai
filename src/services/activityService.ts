@@ -2,7 +2,7 @@ import { supabase, isSupabaseConfigured } from '@/lib/supabase'
 import { MOCK_ACTIVITIES } from '@/lib/mockData'
 import type { Activity, DeletedItemRecord } from '@/types'
 
-const LOCAL_ACTIVITIES = MOCK_ACTIVITIES.map((a) => ({ ...a, is_deleted: false }))
+const LOCAL_ACTIVITIES: Activity[] = MOCK_ACTIVITIES.map((a) => ({ ...a, is_deleted: false }))
 
 export const activityService = {
   async getStudentActivities(studentId: string): Promise<Activity[]> {
@@ -42,7 +42,7 @@ export const activityService = {
   },
 
   async getDeletedActivities(studentId?: string): Promise<DeletedItemRecord[]> {
-    const localDeleted = LOCAL_ACTIVITIES.filter((a) => a.is_deleted && (!studentId || a.student_id === studentId)).map((a) => ({
+    const localDeleted: DeletedItemRecord[] = LOCAL_ACTIVITIES.filter((a) => a.is_deleted && (!studentId || a.student_id === studentId)).map((a) => ({
       id: a.id,
       title: a.title,
       module: 'Co-Curricular Activities',

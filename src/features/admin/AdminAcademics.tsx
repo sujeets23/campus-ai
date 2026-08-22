@@ -1,10 +1,25 @@
 import { useState, useEffect } from 'react'
 import {
-  Building2, Library, BookOpen, Calendar, Users,
-  Plus, Trash2, Edit2, CheckCircle2, ArrowRight
+  Building2,
+  Library,
+  BookOpen,
+  Calendar,
+  Users,
+  Plus,
+  Trash2,
+  Edit2,
+  CheckCircle2,
+  ArrowRight,
+  AlertTriangle,
+  Clock,
+  MapPin,
+  Sparkles,
+  ShieldAlert,
 } from 'lucide-react'
 import { academicService } from '@/services/academicService'
 import { facultyService } from '@/services/facultyService'
+import { timetableService } from '@/services/timetableService'
+import { departmentService } from '@/services/departmentService'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Select } from '@/components/ui/Select'
@@ -12,19 +27,38 @@ import { Modal } from '@/components/ui/Modal'
 import { Tabs } from '@/components/ui/Tabs'
 import { DataTable, type Column } from '@/components/ui/DataTable'
 import { Badge } from '@/components/ui/Badge'
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
+import { ActionConfirmModal } from '@/components/common/ActionConfirmModal'
+import { RecentlyDeletedView } from '@/components/common/RecentlyDeletedView'
+import { formatTime } from '@/lib/utils'
 import type {
-  Department, Course, Semester, Section, AcademicYear, Subject,
-  FacultySubjectAssignment, Faculty
+  Department,
+  Course,
+  Semester,
+  Section,
+  AcademicYear,
+  Subject,
+  FacultySubjectAssignment,
+  Faculty,
+  TimetableEntry,
+  DeletedItemRecord,
 } from '@/types'
+
+const DAYS = [
+  { id: 1, label: 'Monday' },
+  { id: 2, label: 'Tuesday' },
+  { id: 3, label: 'Wednesday' },
+  { id: 4, label: 'Thursday' },
+  { id: 5, label: 'Friday' },
+  { id: 6, label: 'Saturday' },
+]
 
 export function AdminAcademics() {
   const toast = useToast()
-  const [activeTab, setActiveTab] = useState('departments')
+  const [activeTab, setActiveTab] = useState('master_timetable')
   const [isLoading, setIsLoading] = useState(true)
 
-  // Data states
+  // Academic entities
   const [departments, setDepartments] = useState<Department[]>([])
   const [courses, setCourses] = useState<Course[]>([])
   const [semesters, setSemesters] = useState<Semester[]>([])
@@ -34,22 +68,42 @@ export function AdminAcademics() {
   const [facultyAssignments, setFacultyAssignments] = useState<FacultySubjectAssignment[]>([])
   const [facultyList, setFacultyList] = useState<Faculty[]>([])
 
-  // Modal states
+  // Master Timetable & Conflict state
+  const [masterTimetable, setMasterTimetable] = useState<TimetableEntry[]>([])
+  const [deletedSlots, setDeletedSlots] = useState<DeletedItemRecord[]>([])
+  const [selectedFacultyFilter, setSelectedFacultyFilter] = useState('all')
+  const [selectedSectionFilter, setSelectedSectionFilter] = useState('all')
+  const [selectedDayFilter, setSelectedDayFilter] = useState('all')
+
+  // Modals & Form states
   const [modalType, setModalType] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<{ type: string; id: string; name: string } | null>(null)
+  const [editingSlot, setEditingSlot] = useState<TimetableEntry | null>(null)
+  const [slotToDelete, setSlotToDelete] = useState<TimetableEntry | null>(null)
 
-  // Form states
+  // Forms
   const [deptForm, setDeptForm] = useState({ name: '', code: '', description: '', hod_id: '' })
   const [courseForm, setCourseForm] = useState({ name: '', code: '', department_id: '', duration: '4 Years', description: '' })
   const [sectionForm, setSectionForm] = useState({ name: 'A', course_id: '', semester_id: '', department_id: '', academic_year: '2024-2025' })
   const [subjectForm, setSubjectForm] = useState({ name: '', code: '', department_id: '', course_id: '', semester: 1, credits: 4, subject_type: 'theory' as any })
   const [assignForm, setAssignForm] = useState({ faculty_id: '', subject_id: '', section_id: '', academic_year: '2024-2025' })
+  const [slotForm, setSlotForm] = useState({
+    subject_id: '',
+    faculty_id: '',
+    day_of_week: 1,
+    start_time: '09:00',
+    end_time: '10:00',
+    room: 'Room 402, Block C',
+    section: 'A',
+    status: 'scheduled' as any,
+  })
+  const [clashWarning, setClashWarning] = useState<string | null>(null)
 
   const loadAll = async () => {
     setIsLoading(true)
     try {
-      const [d, c, sem, sec, ay, sub, fa, fac] = await Promise.all([
+      const [d, c, sem, sec, ay, sub, fa, fac, tt, del] = await Promise.all([
         academicService.getDepartments(),
         academicService.getCourses(),
         academicService.getSemesters(),
@@ -58,6 +112,8 @@ export function AdminAcademics() {
         academicService.getSubjects(),
         academicService.getFacultyAssignments(),
         facultyService.getAllFaculty(),
+        timetableService.getAllTimetableEntries(),
+        timetableService.getDeletedTimetableEntries(),
       ])
       setDepartments(d)
       setCourses(c)
@@ -67,6 +123,8 @@ export function AdminAcademics() {
       setSubjects(sub)
       setFacultyAssignments(fa)
       setFacultyList(fac)
+      setMasterTimetable(tt)
+      setDeletedSlots(del)
     } catch {
       toast.error('Failed to load academic entities')
     } finally {
@@ -76,9 +134,39 @@ export function AdminAcademics() {
 
   useEffect(() => {
     loadAll()
+    const unsubscribe = timetableService.subscribeToTimetable(() => {
+      loadAll()
+    })
+    return () => unsubscribe()
   }, [])
 
-  // HANDLERS
+  // Live Conflict calculation
+  const conflicts = timetableService.findGlobalConflicts(masterTimetable)
+
+  // Conflict check during slot edit
+  useEffect(() => {
+    if (modalType === 'slot' || editingSlot) {
+      const val = timetableService.validateClassClash(
+        {
+          id: editingSlot?.id,
+          day_of_week: slotForm.day_of_week,
+          start_time: slotForm.start_time,
+          end_time: slotForm.end_time,
+          room: slotForm.room,
+          faculty_id: slotForm.faculty_id,
+          section: slotForm.section,
+        },
+        masterTimetable
+      )
+      if (val.hasClash) {
+        setClashWarning(val.message || 'Clash detected with another slot.')
+      } else {
+        setClashWarning(null)
+      }
+    }
+  }, [slotForm, masterTimetable, modalType, editingSlot])
+
+  // Handlers
   const handleCreateDept = async (e: React.FormEvent) => {
     e.preventDefault()
     setIsSubmitting(true)
@@ -157,7 +245,35 @@ export function AdminAcademics() {
     }
   }
 
-  const handleDelete = async () => {
+  const handleSaveSlot = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (clashWarning) {
+      toast.error('Schedule Conflict', clashWarning)
+      return
+    }
+
+    setIsSubmitting(true)
+    try {
+      if (editingSlot) {
+        await timetableService.updateTimetableEntry(editingSlot.id, slotForm)
+        toast.success('Slot Adjusted', 'Master timetable updated successfully.')
+        setEditingSlot(null)
+      } else {
+        const res = await timetableService.addTimetableEntry(slotForm)
+        if (res.success) {
+          toast.success('Slot Scheduled', 'Added new timetable booking.')
+          setModalType(null)
+        } else {
+          toast.error('Failed', res.error)
+        }
+      }
+      await loadAll()
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleDeleteEntity = async () => {
     if (!deleteTarget) return
     setIsSubmitting(true)
     try {
@@ -169,35 +285,130 @@ export function AdminAcademics() {
       toast.success('Deleted', `${deleteTarget.name} removed successfully.`)
       setDeleteTarget(null)
       await loadAll()
-    } catch (err: any) {
-      toast.error('Delete failed', err.message)
     } finally {
       setIsSubmitting(false)
     }
   }
 
+  const handleSoftDeleteSlot = async () => {
+    if (!slotToDelete) return
+    setIsSubmitting(true)
+    try {
+      await timetableService.softDeleteTimetableEntry(slotToDelete.id)
+      toast.success('Slot Removed', 'Moved to Recently Deleted tab.')
+      setSlotToDelete(null)
+      await loadAll()
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleRestoreSlot = async (id: string) => {
+    await timetableService.restoreTimetableEntry(id)
+    toast.success('Slot Restored', 'Timetable slot restored to active schedule.')
+    await loadAll()
+  }
+
+  const handlePermanentDeleteSlot = async (id: string) => {
+    await timetableService.permanentDeleteTimetableEntry(id)
+    toast.success('Slot Erased', 'Record permanently removed.')
+    await loadAll()
+  }
+
+  // Filter master timetable
+  const filteredTimetable = masterTimetable.filter((t) => {
+    const matchFaculty = selectedFacultyFilter === 'all' || t.faculty_id === selectedFacultyFilter
+    const matchSection = selectedSectionFilter === 'all' || t.section === selectedSectionFilter
+    const matchDay = selectedDayFilter === 'all' || t.day_of_week === Number(selectedDayFilter)
+    return matchFaculty && matchSection && matchDay && !t.is_deleted
+  })
+
   const tabs = [
-    { id: 'departments', label: 'Departments', icon: Building2, count: departments.length },
-    { id: 'courses', label: 'Courses', icon: Library, count: courses.length },
-    { id: 'subjects', label: 'Subjects', icon: BookOpen, count: subjects.length },
-    { id: 'sections', label: 'Sections', icon: Users, count: sections.length },
-    { id: 'years', label: 'Academic Years', icon: Calendar, count: academicYears.length },
-    { id: 'faculty_assignments', label: 'Faculty Assignments', icon: Users, count: facultyAssignments.length },
+    { id: 'master_timetable', label: 'Master Timetable Grid', count: masterTimetable.filter((t) => !t.is_deleted).length },
+    {
+      id: 'conflicts',
+      label: 'Conflict Detector',
+      badge: conflicts.length > 0 ? `${conflicts.length} Overlaps` : undefined,
+    },
+    { id: 'departments', label: 'Departments', count: departments.length },
+    { id: 'courses', label: 'Courses', count: courses.length },
+    { id: 'subjects', label: 'Subjects', count: subjects.length },
+    { id: 'sections', label: 'Sections', count: sections.length },
+    { id: 'faculty_assignments', label: 'Faculty Allocation', count: facultyAssignments.length },
+    {
+      id: 'trash',
+      label: 'Recently Deleted',
+      badge: deletedSlots.length > 0 ? String(deletedSlots.length) : undefined,
+    },
+  ]
+
+  // Columns for DataTables
+  const deptColumns: Column<Department>[] = [
+    { key: 'code', header: 'Code', sortable: true, render: (r) => <Badge variant="solid">{r.code}</Badge> },
+    { key: 'name', header: 'Department Name', sortable: true, render: (r) => <span className="font-bold text-[var(--text-primary)]">{r.name}</span> },
+    { key: 'hod_id', header: 'Head of Dept (HOD)', render: (r) => <span className="text-xs text-[var(--text-secondary)]">{r.hod_id || 'Not Assigned'}</span> },
+    { key: 'actions', header: 'Actions', render: (r) => <Button variant="danger" size="sm" onClick={() => setDeleteTarget({ type: 'dept', id: r.id, name: r.name })} leftIcon={<Trash2 className="w-3.5 h-3.5" />}>Remove</Button> },
+  ]
+
+  const courseColumns: Column<Course>[] = [
+    { key: 'code', header: 'Code', sortable: true, render: (r) => <Badge variant="solid">{r.code}</Badge> },
+    { key: 'name', header: 'Degree Program', sortable: true, render: (r) => <span className="font-bold text-[var(--text-primary)]">{r.name}</span> },
+    { key: 'duration', header: 'Duration', render: (r) => <span className="mono-pill text-[10px]">{r.duration || '4 Years'}</span> },
+    { key: 'actions', header: 'Actions', render: (r) => <Button variant="danger" size="sm" onClick={() => setDeleteTarget({ type: 'course', id: r.id, name: r.name })} leftIcon={<Trash2 className="w-3.5 h-3.5" />}>Remove</Button> },
+  ]
+
+  const subjectColumns: Column<Subject>[] = [
+    { key: 'code', header: 'Code', sortable: true, render: (r) => <Badge variant="solid">{r.code}</Badge> },
+    { key: 'name', header: 'Subject Title', sortable: true, render: (r) => <span className="font-bold text-[var(--text-primary)]">{r.name}</span> },
+    { key: 'credits', header: 'Credits', sortable: true, render: (r) => <span className="mono-pill text-[10px] font-bold">{r.credits} Credits</span> },
+    { key: 'subject_type', header: 'Type', render: (r) => <span className="mono-pill text-[10px] uppercase">{r.subject_type}</span> },
+    { key: 'actions', header: 'Actions', render: (r) => <Button variant="danger" size="sm" onClick={() => setDeleteTarget({ type: 'subject', id: r.id, name: r.name })} leftIcon={<Trash2 className="w-3.5 h-3.5" />}>Remove</Button> },
+  ]
+
+  const assignmentColumns: Column<FacultySubjectAssignment>[] = [
+    { key: 'faculty', header: 'Faculty Member', render: (r) => <span className="font-bold text-[var(--text-primary)]">{r.faculty?.profile?.name || 'Prof. Firdaus'}</span> },
+    { key: 'subject', header: 'Course Assigned', render: (r) => <Badge variant="solid">{r.subject?.code} - {r.subject?.name}</Badge> },
+    { key: 'section', header: 'Section & Year', render: (r) => <span className="mono-pill text-[10px] font-bold">Sec {r.section?.name || 'A'} ({r.academic_year})</span> },
+    { key: 'actions', header: 'Actions', render: (r) => <Button variant="danger" size="sm" onClick={() => setDeleteTarget({ type: 'assignment', id: r.id, name: 'Faculty Assignment' })} leftIcon={<Trash2 className="w-3.5 h-3.5" />}>Unassign</Button> },
   ]
 
   return (
-    <div className="space-y-6 text-left animate-in fade-in duration-200">
+    <div className="space-y-6 text-left animate-in fade-in duration-200 max-w-6xl mx-auto">
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
-            Academic Structure & Faculty Assignments
+          <h1 className="text-2xl font-extrabold tracking-tight text-[var(--text-primary)] flex items-center gap-2">
+            <Building2 className="w-6 h-6 text-indigo-500" />
+            Master Academic Control & Institutional Timetable
           </h1>
           <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-            Configure institutional hierarchy: Departments → Courses → Semesters → Sections → Subjects → Faculty.
+            Cross-department timetable master matrix, global conflict detection, curriculum structures, and faculty rosters.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+
+        <div className="flex items-center gap-2 flex-wrap">
+          {activeTab === 'master_timetable' && (
+            <Button
+              size="sm"
+              onClick={() => {
+                setEditingSlot(null)
+                setSlotForm({
+                  subject_id: subjects[0]?.id || 'sub-1',
+                  faculty_id: facultyList[0]?.id || 'fac-1',
+                  day_of_week: 1,
+                  start_time: '09:00',
+                  end_time: '10:00',
+                  room: 'Room 402, Block C',
+                  section: 'A',
+                  status: 'scheduled',
+                })
+                setModalType('slot')
+              }}
+              leftIcon={<Plus className="w-3.5 h-3.5" />}
+            >
+              Add Schedule Slot
+            </Button>
+          )}
           {activeTab === 'departments' && (
             <Button size="sm" onClick={() => setModalType('dept')} leftIcon={<Plus className="w-3.5 h-3.5" />}>
               Add Department
@@ -220,305 +431,381 @@ export function AdminAcademics() {
           )}
           {activeTab === 'faculty_assignments' && (
             <Button size="sm" onClick={() => setModalType('assign')} leftIcon={<Plus className="w-3.5 h-3.5" />}>
-              Assign Faculty to Class
+              Assign Faculty
             </Button>
           )}
         </div>
       </div>
 
-      {/* Tabs */}
       <Tabs tabs={tabs} activeTab={activeTab} onChange={setActiveTab} />
 
-      {/* DEPARTMENTS TAB */}
-      {activeTab === 'departments' && (
-        <DataTable
-          columns={[
-            { key: 'code', header: 'Code', render: (r) => <span className="mono-pill font-bold">{r.code}</span> },
-            { key: 'name', header: 'Department Name', sortable: true, render: (r) => <span className="font-bold text-[var(--text-primary)]">{r.name}</span> },
-            { key: 'hod_id', header: 'Head of Dept (HOD)', render: (r) => <span className="text-xs">{r.hod_id || 'Not Assigned'}</span> },
-            { key: 'description', header: 'Description', render: (r) => <span className="text-xs text-[var(--text-secondary)]">{r.description || '—'}</span> },
-            {
-              key: 'actions',
-              header: 'Actions',
-              className: 'text-right',
-              render: (r) => (
-                <button
-                  onClick={() => setDeleteTarget({ type: 'dept', id: r.id, name: r.name })}
-                  className="p-1.5 text-[var(--text-muted)] hover:text-red-500 rounded-xl transition-colors cursor-pointer"
+      {/* ============================================================
+          TAB: MASTER TIMETABLE
+         ============================================================ */}
+      {activeTab === 'master_timetable' && (
+        <div className="space-y-4">
+          {/* Filter Toolbar */}
+          <div className="p-3.5 rounded-2xl bg-[var(--bg-card-muted)] border border-[var(--border-subtle)] grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Select
+              label="Filter by Faculty"
+              value={selectedFacultyFilter}
+              onChange={(e) => setSelectedFacultyFilter(e.target.value)}
+              className="text-xs h-8.5"
+            >
+              <option value="all">All Faculty Members ({facultyList.length})</option>
+              {facultyList.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.profile?.name || f.employee_id} ({f.designation})
+                </option>
+              ))}
+            </Select>
+
+            <Select
+              label="Filter by Section"
+              value={selectedSectionFilter}
+              onChange={(e) => setSelectedSectionFilter(e.target.value)}
+              className="text-xs h-8.5"
+            >
+              <option value="all">All Sections (A, B, C)</option>
+              <option value="A">Section A</option>
+              <option value="B">Section B</option>
+              <option value="C">Section C</option>
+            </Select>
+
+            <Select
+              label="Filter by Day"
+              value={selectedDayFilter}
+              onChange={(e) => setSelectedDayFilter(e.target.value)}
+              className="text-xs h-8.5"
+            >
+              <option value="all">All Days (Monday - Saturday)</option>
+              {DAYS.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.label}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          {/* Slots List */}
+          <div className="space-y-3">
+            {filteredTimetable.length === 0 ? (
+              <div className="bento-card p-12 text-center text-xs text-[var(--text-muted)]">
+                No timetable entries match the selected filters.
+              </div>
+            ) : (
+              filteredTimetable.map((slot) => (
+                <div
+                  key={slot.id}
+                  className="bento-card p-4 sm:p-4.5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-[var(--border-strong)] transition-all"
                 >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              ),
-            },
-          ]}
-          data={departments}
-          searchKey="name"
-          searchPlaceholder="Search departments..."
-          isLoading={isLoading}
-        />
+                  <div className="space-y-1 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="mono-pill text-[10px] font-bold">
+                        {DAYS.find((d) => d.id === slot.day_of_week)?.label}
+                      </span>
+                      <Badge variant="solid">{slot.subject?.code || 'CS601'}</Badge>
+                      <span className="mono-pill text-[10px] font-bold">Sec {slot.section}</span>
+                      <span className="mono-pill text-[10px] font-bold uppercase">
+                        {slot.status || 'SCHEDULED'}
+                      </span>
+                    </div>
+
+                    <h4 className="text-xs font-bold text-[var(--text-primary)]">
+                      {slot.subject?.name}
+                    </h4>
+
+                    <div className="flex items-center gap-4 text-xs text-[var(--text-secondary)] flex-wrap">
+                      <span className="flex items-center gap-1 font-mono">
+                        <Clock className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                        <span>{formatTime(slot.start_time)} - {formatTime(slot.end_time)}</span>
+                      </span>
+                      <span className="flex items-center gap-1 font-mono">
+                        <MapPin className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                        <span>{slot.room}</span>
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <Users className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                        <span>{slot.faculty?.profile?.name || 'Prof. Firdaus'}</span>
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 self-end sm:self-auto">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setEditingSlot(slot)
+                        setSlotForm({
+                          subject_id: slot.subject_id,
+                          faculty_id: slot.faculty_id,
+                          day_of_week: slot.day_of_week,
+                          start_time: slot.start_time,
+                          end_time: slot.end_time,
+                          room: slot.room,
+                          section: slot.section,
+                          status: slot.status || 'scheduled',
+                        })
+                      }}
+                      leftIcon={<Edit2 className="w-3.5 h-3.5" />}
+                    >
+                      Reassign / Edit
+                    </Button>
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      onClick={() => setSlotToDelete(slot)}
+                      leftIcon={<Trash2 className="w-3.5 h-3.5" />}
+                    >
+                      Delete
+                    </Button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
       )}
 
-      {/* COURSES TAB */}
-      {activeTab === 'courses' && (
-        <DataTable
-          columns={[
-            { key: 'code', header: 'Course Code', render: (r) => <span className="mono-pill font-bold">{r.code}</span> },
-            { key: 'name', header: 'Degree Program / Course', sortable: true, render: (r) => <span className="font-bold text-[var(--text-primary)]">{r.name}</span> },
-            { key: 'duration', header: 'Duration', render: (r) => <span className="text-xs">{r.duration || '4 Years'}</span> },
-            {
-              key: 'actions',
-              header: 'Actions',
-              className: 'text-right',
-              render: (r) => (
-                <button
-                  onClick={() => setDeleteTarget({ type: 'course', id: r.id, name: r.name })}
-                  className="p-1.5 text-[var(--text-muted)] hover:text-red-500 rounded-xl transition-colors cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              ),
-            },
-          ]}
-          data={courses}
-          searchKey="name"
-          searchPlaceholder="Search courses..."
-          isLoading={isLoading}
-        />
-      )}
-
-      {/* SUBJECTS TAB */}
-      {activeTab === 'subjects' && (
-        <DataTable
-          columns={[
-            { key: 'code', header: 'Subject Code', render: (r) => <span className="mono-pill font-bold">{r.code}</span> },
-            { key: 'name', header: 'Subject Name', sortable: true, render: (r) => <span className="font-bold text-[var(--text-primary)]">{r.name}</span> },
-            { key: 'credits', header: 'Credits', render: (r) => <span className="font-mono text-xs">{r.credits} Credits</span> },
-            { key: 'subject_type', header: 'Type', render: (r) => <span className="mono-pill text-[10px] uppercase">{r.subject_type}</span> },
-            {
-              key: 'actions',
-              header: 'Actions',
-              className: 'text-right',
-              render: (r) => (
-                <button
-                  onClick={() => setDeleteTarget({ type: 'subject', id: r.id, name: r.name })}
-                  className="p-1.5 text-[var(--text-muted)] hover:text-red-500 rounded-xl transition-colors cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              ),
-            },
-          ]}
-          data={subjects}
-          searchKey="name"
-          searchPlaceholder="Search subjects..."
-          isLoading={isLoading}
-        />
-      )}
-
-      {/* SECTIONS TAB */}
-      {activeTab === 'sections' && (
-        <DataTable
-          columns={[
-            { key: 'name', header: 'Section', render: (r) => <span className="mono-pill font-bold">Sec {r.name}</span> },
-            { key: 'academic_year', header: 'Academic Year', render: (r) => <span className="font-mono text-xs">{r.academic_year}</span> },
-            { key: 'department', header: 'Department', render: (r) => <span>{r.department?.name || 'Computer Science'}</span> },
-            { key: 'course', header: 'Course', render: (r) => <span>{r.course?.name || 'B.Tech CSE'}</span> },
-          ]}
-          data={sections}
-          searchKey="name"
-          searchPlaceholder="Search sections..."
-          isLoading={isLoading}
-        />
-      )}
-
-      {/* ACADEMIC YEARS TAB */}
-      {activeTab === 'years' && (
-        <DataTable
-          columns={[
-            { key: 'year_name', header: 'Academic Year', render: (r) => <span className="font-bold text-xs font-mono">{r.year_name}</span> },
-            { key: 'start_date', header: 'Start Date', render: (r) => <span className="font-mono text-[11px]">{r.start_date}</span> },
-            { key: 'end_date', header: 'End Date', render: (r) => <span className="font-mono text-[11px]">{r.end_date}</span> },
-            {
-              key: 'is_current',
-              header: 'Current Active Year',
-              render: (r) =>
-                r.is_current ? (
-                  <Badge variant="solid">ACTIVE CURRENT</Badge>
-                ) : (
-                  <button
-                    onClick={async () => {
-                      await academicService.setAcademicYearCurrent(r.id)
-                      toast.success('Active Year Changed', `${r.year_name} is now the active academic year.`)
-                      await loadAll()
-                    }}
-                    className="text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] underline cursor-pointer"
-                  >
-                    Set as Current
-                  </button>
-                ),
-            },
-          ]}
-          data={academicYears}
-          isLoading={isLoading}
-        />
-      )}
-
-      {/* FACULTY ASSIGNMENTS TAB */}
-      {activeTab === 'faculty_assignments' && (
-        <DataTable
-          columns={[
-            {
-              key: 'faculty',
-              header: 'Faculty Member',
-              render: (r) => (
+      {/* ============================================================
+          TAB: CONFLICT DETECTOR
+         ============================================================ */}
+      {activeTab === 'conflicts' && (
+        <div className="space-y-4">
+          {conflicts.length === 0 ? (
+            <div className="p-8 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-center space-y-2">
+              <CheckCircle2 className="w-8 h-8 mx-auto text-emerald-500" />
+              <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                Zero Schedule Conflicts Detected
+              </h3>
+              <p className="text-xs text-[var(--text-secondary)]">
+                All {masterTimetable.filter((t) => !t.is_deleted).length} active lecture slots across departments have dedicated rooms and non-overlapping faculty assignments.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="p-4 rounded-2xl bg-red-500/10 border border-red-500/30 flex items-center gap-3">
+                <ShieldAlert className="w-6 h-6 text-red-500 flex-shrink-0" />
                 <div>
-                  <div className="font-bold text-[var(--text-primary)]">{r.faculty?.profile?.name || (r.faculty as any)?.full_name || 'Prof. Firdaus'}</div>
-                  <div className="text-[10px] text-[var(--text-muted)] font-mono">{r.faculty?.designation || 'Professor'}</div>
+                  <h4 className="text-sm font-bold text-red-600 dark:text-red-400">
+                    {conflicts.length} Overlapping Bookings Detected
+                  </h4>
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    Please reassign rooms or adjust timings for the conflicting sessions below.
+                  </p>
                 </div>
-              ),
-            },
-            {
-              key: 'subject',
-              header: 'Assigned Subject',
-              render: (r) => (
-                <div className="flex items-center gap-2">
-                  <span className="mono-pill text-[10px]">{r.subject?.code || 'CS601'}</span>
-                  <span className="font-medium">{r.subject?.name || 'Distributed Systems'}</span>
+              </div>
+
+              {conflicts.map((c, idx) => (
+                <div key={idx} className="bento-card p-4 space-y-2 border-red-500/30">
+                  <div className="flex items-center gap-2">
+                    <span className="mono-pill text-[10px] bg-red-500/10 text-red-500 font-bold border-red-500/30">
+                      {c.type}
+                    </span>
+                    <p className="text-xs font-bold text-[var(--text-primary)]">{c.description}</p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                    {c.entries.map((entry) => (
+                      <div key={entry.id} className="p-2.5 rounded-xl bg-[var(--bg-card-muted)] border border-[var(--border-subtle)] text-xs flex items-center justify-between">
+                        <div>
+                          <p className="font-bold text-[var(--text-primary)]">{entry.subject?.name} (Sec {entry.section})</p>
+                          <span className="text-[11px] text-[var(--text-secondary)] font-mono">{entry.start_time}-{entry.end_time} · {entry.room}</span>
+                        </div>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            setEditingSlot(entry)
+                            setSlotForm({
+                              subject_id: entry.subject_id,
+                              faculty_id: entry.faculty_id,
+                              day_of_week: entry.day_of_week,
+                              start_time: entry.start_time,
+                              end_time: entry.end_time,
+                              room: entry.room,
+                              section: entry.section,
+                              status: entry.status || 'scheduled',
+                            })
+                          }}
+                        >
+                          Resolve
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              ),
-            },
-            {
-              key: 'section',
-              header: 'Section & Year',
-              render: (r) => (
-                <span className="font-mono text-xs">
-                  Section {r.section?.name || 'A'} · {r.academic_year || '2024-2025'}
-                </span>
-              ),
-            },
-            {
-              key: 'actions',
-              header: 'Actions',
-              className: 'text-right',
-              render: (r) => (
-                <button
-                  onClick={() => setDeleteTarget({ type: 'assignment', id: r.id, name: 'Faculty Assignment' })}
-                  className="p-1.5 text-[var(--text-muted)] hover:text-red-500 rounded-xl transition-colors cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              ),
-            },
-          ]}
-          data={facultyAssignments}
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ============================================================
+          OTHER TABS: DEPARTMENTS, COURSES, SUBJECTS, ALLOCATIONS
+         ============================================================ */}
+      {activeTab === 'departments' && <DataTable columns={deptColumns} data={departments} searchKey="name" />}
+      {activeTab === 'courses' && <DataTable columns={courseColumns} data={courses} searchKey="name" />}
+      {activeTab === 'subjects' && <DataTable columns={subjectColumns} data={subjects} searchKey="name" />}
+      {activeTab === 'faculty_assignments' && <DataTable columns={assignmentColumns} data={facultyAssignments} searchKey="faculty" />}
+
+      {/* ============================================================
+          TAB: RECENTLY DELETED (RECYCLE BIN)
+         ============================================================ */}
+      {activeTab === 'trash' && (
+        <RecentlyDeletedView
+          moduleName="Academic Timetable"
+          items={deletedSlots}
+          onRestore={handleRestoreSlot}
+          onPermanentDelete={handlePermanentDeleteSlot}
           isLoading={isLoading}
         />
       )}
 
-      {/* MODALS */}
-      {/* 1. Add Department */}
-      <Modal isOpen={modalType === 'dept'} onClose={() => setModalType(null)} title="Create Department">
-        <form onSubmit={handleCreateDept} className="space-y-4">
-          <Input label="Department Name" required placeholder="Computer Science & Engineering" value={deptForm.name} onChange={(e) => setDeptForm({ ...deptForm, name: e.target.value })} />
-          <Input label="Department Code" required placeholder="CSE" value={deptForm.code} onChange={(e) => setDeptForm({ ...deptForm, code: e.target.value })} />
-          <Input label="Head of Department (HOD)" placeholder="Dr. Jane Doe" value={deptForm.hod_id} onChange={(e) => setDeptForm({ ...deptForm, hod_id: e.target.value })} />
-          <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
-            <Button variant="secondary" size="sm" onClick={() => setModalType(null)}>Cancel</Button>
-            <Button type="submit" size="sm" isLoading={isSubmitting}>Create Department</Button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* 2. Add Course */}
-      <Modal isOpen={modalType === 'course'} onClose={() => setModalType(null)} title="Create Degree Program / Course">
-        <form onSubmit={handleCreateCourse} className="space-y-4">
-          <Input label="Course Name" required placeholder="B.Tech Computer Science" value={courseForm.name} onChange={(e) => setCourseForm({ ...courseForm, name: e.target.value })} />
-          <Input label="Course Code" required placeholder="BTECH-CSE" value={courseForm.code} onChange={(e) => setCourseForm({ ...courseForm, code: e.target.value })} />
-          <Select label="Department" required value={courseForm.department_id} onChange={(e) => setCourseForm({ ...courseForm, department_id: e.target.value })}>
-            <option value="">Select Dept</option>
-            {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+      {/* Slot Add / Edit Modal */}
+      <Modal
+        isOpen={modalType === 'slot' || Boolean(editingSlot)}
+        onClose={() => {
+          setModalType(null)
+          setEditingSlot(null)
+        }}
+        title={editingSlot ? 'Adjust Timetable Slot' : 'Create Master Timetable Slot'}
+        subtitle="Manage classroom booking and faculty assignment"
+        maxWidth="md"
+      >
+        <form onSubmit={handleSaveSlot} className="space-y-4">
+          <Select
+            label="Subject"
+            required
+            value={slotForm.subject_id}
+            onChange={(e) => setSlotForm({ ...slotForm, subject_id: e.target.value })}
+          >
+            {subjects.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.code} - {s.name}
+              </option>
+            ))}
           </Select>
-          <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
-            <Button variant="secondary" size="sm" onClick={() => setModalType(null)}>Cancel</Button>
-            <Button type="submit" size="sm" isLoading={isSubmitting}>Create Course</Button>
-          </div>
-        </form>
-      </Modal>
 
-      {/* 3. Add Subject */}
-      <Modal isOpen={modalType === 'subject'} onClose={() => setModalType(null)} title="Create Subject">
-        <form onSubmit={handleCreateSubject} className="space-y-4">
-          <Input label="Subject Name" required placeholder="Distributed Systems" value={subjectForm.name} onChange={(e) => setSubjectForm({ ...subjectForm, name: e.target.value })} />
+          <Select
+            label="Assigned Faculty Instructor"
+            required
+            value={slotForm.faculty_id}
+            onChange={(e) => setSlotForm({ ...slotForm, faculty_id: e.target.value })}
+          >
+            {facultyList.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.profile?.name || f.employee_id} ({f.designation})
+              </option>
+            ))}
+          </Select>
+
           <div className="grid grid-cols-2 gap-3">
-            <Input label="Subject Code" required placeholder="CS601" value={subjectForm.code} onChange={(e) => setSubjectForm({ ...subjectForm, code: e.target.value })} />
-            <Input label="Credits" type="number" required value={subjectForm.credits} onChange={(e) => setSubjectForm({ ...subjectForm, credits: parseInt(e.target.value) || 3 })} />
+            <Select
+              label="Day of Week"
+              value={slotForm.day_of_week}
+              onChange={(e) => setSlotForm({ ...slotForm, day_of_week: Number(e.target.value) })}
+            >
+              {DAYS.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.label}
+                </option>
+              ))}
+            </Select>
+            <Select
+              label="Section"
+              value={slotForm.section}
+              onChange={(e) => setSlotForm({ ...slotForm, section: e.target.value })}
+            >
+              <option value="A">Section A</option>
+              <option value="B">Section B</option>
+              <option value="C">Section C</option>
+            </Select>
           </div>
+
           <div className="grid grid-cols-2 gap-3">
-            <Select label="Department" required value={subjectForm.department_id} onChange={(e) => setSubjectForm({ ...subjectForm, department_id: e.target.value })}>
-              <option value="">Select Dept</option>
-              {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-            </Select>
-            <Select label="Subject Type" value={subjectForm.subject_type} onChange={(e) => setSubjectForm({ ...subjectForm, subject_type: e.target.value as any })}>
-              <option value="theory">Theory</option>
-              <option value="lab">Lab / Practical</option>
-              <option value="elective">Elective</option>
-            </Select>
+            <Input
+              label="Start Time"
+              type="time"
+              required
+              value={slotForm.start_time}
+              onChange={(e) => setSlotForm({ ...slotForm, start_time: e.target.value })}
+            />
+            <Input
+              label="End Time"
+              type="time"
+              required
+              value={slotForm.end_time}
+              onChange={(e) => setSlotForm({ ...slotForm, end_time: e.target.value })}
+            />
           </div>
+
+          <Input
+            label="Room / Venue"
+            required
+            placeholder="Room 402, Block C"
+            value={slotForm.room}
+            onChange={(e) => setSlotForm({ ...slotForm, room: e.target.value })}
+          />
+
+          <Select
+            label="Slot Status"
+            value={slotForm.status}
+            onChange={(e) => setSlotForm({ ...slotForm, status: e.target.value as any })}
+          >
+            <option value="scheduled">Scheduled</option>
+            <option value="rescheduled">Rescheduled</option>
+            <option value="cancelled">Cancelled</option>
+          </Select>
+
+          {clashWarning && (
+            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-600 dark:text-amber-400 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+              <span>{clashWarning}</span>
+            </div>
+          )}
+
           <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
-            <Button variant="secondary" size="sm" onClick={() => setModalType(null)}>Cancel</Button>
-            <Button type="submit" size="sm" isLoading={isSubmitting}>Create Subject</Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setModalType(null)
+                setEditingSlot(null)
+              }}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" isLoading={isSubmitting}>
+              {editingSlot ? 'Save Adjustments' : 'Add Slot'}
+            </Button>
           </div>
         </form>
       </Modal>
 
-      {/* 4. Add Section */}
-      <Modal isOpen={modalType === 'section'} onClose={() => setModalType(null)} title="Create Section">
-        <form onSubmit={handleCreateSection} className="space-y-4">
-          <Input label="Section Name" required placeholder="A" value={sectionForm.name} onChange={(e) => setSectionForm({ ...sectionForm, name: e.target.value })} />
-          <Select label="Department" required value={sectionForm.department_id} onChange={(e) => setSectionForm({ ...sectionForm, department_id: e.target.value })}>
-            <option value="">Select Dept</option>
-            {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-          </Select>
-          <Select label="Course" required value={sectionForm.course_id} onChange={(e) => setSectionForm({ ...sectionForm, course_id: e.target.value })}>
-            <option value="">Select Course</option>
-            {courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </Select>
-          <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
-            <Button variant="secondary" size="sm" onClick={() => setModalType(null)}>Cancel</Button>
-            <Button type="submit" size="sm" isLoading={isSubmitting}>Create Section</Button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* 5. Assign Faculty */}
-      <Modal isOpen={modalType === 'assign'} onClose={() => setModalType(null)} title="Assign Faculty to Class & Subject">
-        <form onSubmit={handleAssignFaculty} className="space-y-4">
-          <Select label="Faculty Member" required value={assignForm.faculty_id} onChange={(e) => setAssignForm({ ...assignForm, faculty_id: e.target.value })}>
-            <option value="">Select Faculty</option>
-            {facultyList.map((f) => <option key={f.id} value={f.id}>{f.profile?.name || f.employee_id} ({f.designation})</option>)}
-          </Select>
-          <Select label="Subject" required value={assignForm.subject_id} onChange={(e) => setAssignForm({ ...assignForm, subject_id: e.target.value })}>
-            <option value="">Select Subject</option>
-            {subjects.map((s) => <option key={s.id} value={s.id}>{s.code} - {s.name}</option>)}
-          </Select>
-          <Select label="Section" required value={assignForm.section_id} onChange={(e) => setAssignForm({ ...assignForm, section_id: e.target.value })}>
-            <option value="">Select Section</option>
-            {sections.map((sec) => <option key={sec.id} value={sec.id}>Section {sec.name} ({sec.academic_year})</option>)}
-          </Select>
-          <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
-            <Button variant="secondary" size="sm" onClick={() => setModalType(null)}>Cancel</Button>
-            <Button type="submit" size="sm" isLoading={isSubmitting}>Register Assignment</Button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* DELETE DIALOG */}
-      <ConfirmDialog
-        isOpen={!!deleteTarget}
+      {/* Delete Entity Dialog */}
+      <ActionConfirmModal
+        isOpen={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
-        onConfirm={handleDelete}
-        title="Confirm Removal"
-        message={`Are you sure you want to delete ${deleteTarget?.name}?`}
+        onConfirm={handleDeleteEntity}
+        title="Remove Academic Entity"
+        message={`Are you sure you want to remove ${deleteTarget?.name}?`}
+        confirmText="Remove Record"
+        variant="danger"
+        isLoading={isSubmitting}
+      />
+
+      {/* Delete Timetable Slot Dialog */}
+      <ActionConfirmModal
+        isOpen={Boolean(slotToDelete)}
+        onClose={() => setSlotToDelete(null)}
+        onConfirm={handleSoftDeleteSlot}
+        title="Remove Master Timetable Slot"
+        message={`Are you sure you want to remove ${slotToDelete?.subject?.code} (${slotToDelete?.start_time} - ${slotToDelete?.end_time})?`}
+        confirmText="Move to Trash"
+        variant="danger"
+        subtext="You can restore this slot at any time from the Recently Deleted tab."
         isLoading={isSubmitting}
       />
     </div>

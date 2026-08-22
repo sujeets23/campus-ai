@@ -2,7 +2,7 @@ import { supabase, isSupabaseConfigured } from '@/lib/supabase'
 import { MOCK_ASSIGNMENTS, MOCK_SUBMISSIONS } from '@/lib/mockData'
 import type { Assignment, AssignmentSubmission, DeletedItemRecord } from '@/types'
 
-const LOCAL_ASSIGNMENTS = MOCK_ASSIGNMENTS.map((a) => ({ ...a, is_deleted: false }))
+const LOCAL_ASSIGNMENTS: Assignment[] = MOCK_ASSIGNMENTS.map((a) => ({ ...a, is_deleted: false }))
 
 export const assignmentService = {
   /**
@@ -59,7 +59,7 @@ export const assignmentService = {
   },
 
   async getDeletedAssignments(): Promise<DeletedItemRecord[]> {
-    const localDeleted = LOCAL_ASSIGNMENTS.filter((a) => a.is_deleted).map((a) => ({
+    const localDeleted: DeletedItemRecord[] = LOCAL_ASSIGNMENTS.filter((a) => a.is_deleted).map((a) => ({
       id: a.id,
       title: a.title,
       module: 'Assignments',
@@ -322,11 +322,15 @@ export const assignmentService = {
     }
   },
 
-  async submitAssignment(data: {
-    assignment_id: string
-    student_id: string
-    file_url?: string
-  }): Promise<{ success: boolean; error?: string }> {
+  async submitAssignment(
+    arg1: { assignment_id: string; student_id: string; file_url?: string } | string,
+    studentId?: string,
+    fileUrl?: string
+  ): Promise<{ success: boolean; error?: string }> {
+    const data =
+      typeof arg1 === 'object'
+        ? arg1
+        : { assignment_id: arg1, student_id: studentId || '', file_url: fileUrl }
     if (!isSupabaseConfigured()) return { success: true }
 
     try {

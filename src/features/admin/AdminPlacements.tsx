@@ -1,17 +1,68 @@
-import { useState } from 'react'
-import { Briefcase, Building2, TrendingUp, Award, Users, CheckCircle2 } from 'lucide-react'
-import { MOCK_PLACEMENTS, MOCK_COMPANIES, MOCK_PLACEMENT_APPLICATIONS } from '@/lib/mockData'
+import { useState, useEffect } from 'react'
+import { Briefcase, Building2, TrendingUp, Award, Users, Trash2 } from 'lucide-react'
+import { placementService } from '@/services/placementService'
 import { formatDate } from '@/lib/utils'
 import { Card } from '@/components/ui/Card'
+import { Button } from '@/components/ui/Button'
+import { Tabs } from '@/components/ui/Tabs'
 import { DataTable, type Column } from '@/components/ui/DataTable'
 import { Badge } from '@/components/ui/Badge'
-import type { Placement } from '@/types'
+import { useToast } from '@/components/ui/Toast'
+import { ActionConfirmModal } from '@/components/common/ActionConfirmModal'
+import { RecentlyDeletedView } from '@/components/common/RecentlyDeletedView'
+import type { Placement, DeletedItemRecord } from '@/types'
 
 export function AdminPlacements() {
-  const totalOffers = 48
-  const avgPackage = '14.8 LPA'
-  const highestPackage = '24.0 LPA'
-  const placementRate = '92.4%'
+  const toast = useToast()
+  const [activeTab, setActiveTab] = useState('active')
+  const [placements, setPlacements] = useState<Placement[]>([])
+  const [deletedPlacements, setDeletedPlacements] = useState<DeletedItemRecord[]>([])
+  const [placementToDelete, setPlacementToDelete] = useState<Placement | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+
+  const loadData = async () => {
+    setIsLoading(true)
+    try {
+      const [allPlcs, delList] = await Promise.all([
+        placementService.getPlacements(),
+        placementService.getDeletedPlacements(),
+      ])
+      setPlacements(allPlcs)
+      setDeletedPlacements(delList)
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadData()
+  }, [])
+
+  const handleSoftDelete = async () => {
+    if (!placementToDelete) return
+    setIsSubmitting(true)
+    try {
+      await placementService.softDeletePlacement(placementToDelete.id)
+      toast.success('Drive Moved to Trash', 'Moved to Recently Deleted tab.')
+      setPlacementToDelete(null)
+      await loadData()
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleRestore = async (id: string) => {
+    await placementService.restorePlacement(id)
+    toast.success('Drive Restored', 'Restored to active placement listings.')
+    await loadData()
+  }
+
+  const handlePermanentDelete = async (id: string) => {
+    await placementService.permanentDeletePlacement(id)
+    toast.success('Drive Erased', 'Permanently deleted from database.')
+    await loadData()
+  }
 
   const columns: Column<Placement>[] = [
     {
@@ -24,8 +75,8 @@ export function AdminPlacements() {
             <Building2 className="w-4 h-4" />
           </div>
           <div>
-            <div className="font-bold text-[var(--text-primary)]">{job.role || job.title}</div>
-            <div className="text-[11px] text-[var(--text-secondary)]">{job.company?.name} · {job.location}</div>
+            <div className="font-bold text-[var(--text-primary)]">{job.role}</div>
+            <div className="text-[11px] text-[var(--text-secondary)]">{job.company?.name || 'Recruiter'} · {job.location}</div>
           </div>
         </div>
       ),
@@ -35,8 +86,8 @@ export function AdminPlacements() {
       header: 'Compensation (CTC)',
       sortable: true,
       render: (job) => (
-        <span className="mono-pill text-xs font-mono font-bold">
-          {job.package_lpa ? `${job.package_lpa} LPA` : (job as any).package_ctc}
+        <span className="mono-pill text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">
+          {job.package_lpa} LPA
         </span>
       ),
     },
@@ -51,60 +102,106 @@ export function AdminPlacements() {
     },
     {
       key: 'application_deadline',
-      header: 'Application Deadline',
+      header: 'Deadline',
       sortable: true,
       render: (job) => (
         <span className="font-mono text-xs text-[var(--text-muted)]">
-          {formatDate(job.application_deadline || (job as any).deadline || new Date().toISOString())}
+          {formatDate(job.application_deadline)}
         </span>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      render: (job) => (
+        <Button
+          variant="danger"
+          size="sm"
+          onClick={() => setPlacementToDelete(job)}
+          leftIcon={<Trash2 className="w-3.5 h-3.5" />}
+        >
+          Remove
+        </Button>
       ),
     },
   ]
 
+  const tabs = [
+    { id: 'active', label: 'Active Placement Drives', count: placements.length },
+    {
+      id: 'trash',
+      label: 'Recently Deleted',
+      badge: deletedPlacements.length > 0 ? String(deletedPlacements.length) : undefined,
+    },
+  ]
+
   return (
-    <div className="space-y-6 text-left animate-in fade-in duration-200">
+    <div className="space-y-6 text-left animate-in fade-in duration-200 max-w-6xl mx-auto pb-12">
       <div>
-        <h1 className="text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
-          Institutional Placement Metrics & Recruiter Oversight
+        <h1 className="text-2xl font-extrabold tracking-tight text-[var(--text-primary)] flex items-center gap-2">
+          <Briefcase className="w-6 h-6 text-indigo-500" />
+          Campus Placements & Corporate Recruitment
         </h1>
         <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-          Audits, recruiter affiliations, package statistics, and corporate engagement metrics.
+          Real-time placement drive monitoring, compensation metrics, and institutional recruiter partnerships.
         </p>
       </div>
 
-      {/* Stats Cards */}
+      {/* Metrics Row */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <Card hover className="space-y-1">
-          <span className="text-xs font-semibold text-[var(--text-secondary)]">Placement Conversion</span>
-          <p className="text-2xl font-bold text-[var(--text-primary)] font-mono tracking-tight">{placementRate}</p>
-          <p className="text-[11px] text-[var(--text-muted)] font-mono">Class of 2026</p>
+        <Card className="p-4 space-y-1">
+          <span className="text-[11px] text-[var(--text-muted)] font-medium">Total Offers</span>
+          <p className="text-2xl font-bold font-mono text-[var(--text-primary)]">52</p>
+          <span className="text-[10px] text-emerald-500 font-semibold">+18% vs Last Year</span>
         </Card>
-
-        <Card hover className="space-y-1">
-          <span className="text-xs font-semibold text-[var(--text-secondary)]">Average CTC</span>
-          <p className="text-2xl font-bold text-[var(--text-primary)] font-mono tracking-tight">{avgPackage}</p>
-          <p className="text-[11px] text-[var(--text-secondary)] font-mono font-semibold">+18% YoY growth</p>
+        <Card className="p-4 space-y-1">
+          <span className="text-[11px] text-[var(--text-muted)] font-medium">Average Package</span>
+          <p className="text-2xl font-bold font-mono text-[var(--text-primary)]">14.8 LPA</p>
+          <span className="text-[10px] text-[var(--text-muted)]">Across 4 Departments</span>
         </Card>
-
-        <Card hover className="space-y-1">
-          <span className="text-xs font-semibold text-[var(--text-secondary)]">Highest Package</span>
-          <p className="text-2xl font-bold text-[var(--text-primary)] font-mono tracking-tight">{highestPackage}</p>
-          <p className="text-[11px] text-[var(--text-muted)] font-mono">Amazon SDE Role</p>
+        <Card className="p-4 space-y-1">
+          <span className="text-[11px] text-[var(--text-muted)] font-medium">Highest Package</span>
+          <p className="text-2xl font-bold font-mono text-emerald-500">24.0 LPA</p>
+          <span className="text-[10px] text-[var(--text-muted)]">Amazon SDE-1</span>
         </Card>
-
-        <Card hover className="space-y-1">
-          <span className="text-xs font-semibold text-[var(--text-secondary)]">Total Offers</span>
-          <p className="text-2xl font-bold text-[var(--text-primary)] font-mono tracking-tight">{totalOffers}</p>
-          <p className="text-[11px] text-[var(--text-muted)] font-mono">Across 12 drives</p>
+        <Card className="p-4 space-y-1">
+          <span className="text-[11px] text-[var(--text-muted)] font-medium">Placement Rate</span>
+          <p className="text-2xl font-bold font-mono text-[var(--text-primary)]">94.2%</p>
+          <span className="text-[10px] text-emerald-500 font-semibold">Tier-1 Accreditation</span>
         </Card>
       </div>
 
-      {/* Recruiter & Job Opportunities Audit */}
-      <DataTable
-        columns={columns}
-        data={MOCK_PLACEMENTS}
-        searchKey="role"
-        searchPlaceholder="Search placement drives..."
+      <Tabs tabs={tabs} activeTab={activeTab} onChange={setActiveTab} />
+
+      {activeTab === 'active' && (
+        <DataTable
+          columns={columns}
+          data={placements}
+          searchKey="role"
+          searchPlaceholder="Search active drives..."
+        />
+      )}
+
+      {activeTab === 'trash' && (
+        <RecentlyDeletedView
+          moduleName="Placement Drives"
+          items={deletedPlacements}
+          onRestore={handleRestore}
+          onPermanentDelete={handlePermanentDelete}
+          isLoading={isLoading}
+        />
+      )}
+
+      {/* Soft Delete Modal */}
+      <ActionConfirmModal
+        isOpen={Boolean(placementToDelete)}
+        onClose={() => setPlacementToDelete(null)}
+        onConfirm={handleSoftDelete}
+        title="Remove Placement Drive"
+        message={`Are you sure you want to remove ${placementToDelete?.role} at ${placementToDelete?.company?.name || 'Recruiter'}?`}
+        confirmText="Move to Trash"
+        variant="danger"
+        isLoading={isSubmitting}
       />
     </div>
   )

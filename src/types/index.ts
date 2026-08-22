@@ -16,8 +16,8 @@ export interface DeletedItemRecord {
   title: string
   module: string
   deleted_at: string
-  deleted_by?: string
-  deleted_by_name?: string
+  deleted_by?: string | null
+  deleted_by_name?: string | null
   metadata?: Record<string, any>
   originalItem?: any
 }
@@ -322,6 +322,8 @@ export interface FacultyClass {
   student_count: number
   credits: number
   subject_type: 'theory' | 'lab' | 'elective'
+  subject?: Subject
+  section?: Section
 }
 
 // ============================================================

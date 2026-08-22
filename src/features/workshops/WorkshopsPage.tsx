@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useAuth } from '@/features/auth/AuthContext'
 import { formatDate, formatTime } from '@/lib/utils'
 import {
@@ -7,17 +7,21 @@ import {
   Clock,
   CheckCircle2,
   Search,
-  ArrowRight,
   Plus,
-  X,
-  Loader2,
+  Trash2,
+  Users,
 } from 'lucide-react'
-import {
-  useWorkshops,
-  useRegisterWorkshop,
-  useCancelWorkshopRegistration,
-  useCreateWorkshop,
-} from '@/hooks/useCampusData'
+import { workshopService } from '@/services/workshopService'
+import { Button } from '@/components/ui/Button'
+import { Input } from '@/components/ui/Input'
+import { Textarea } from '@/components/ui/Textarea'
+import { Modal } from '@/components/ui/Modal'
+import { Tabs } from '@/components/ui/Tabs'
+import { Badge } from '@/components/ui/Badge'
+import { useToast } from '@/components/ui/Toast'
+import { ActionConfirmModal } from '@/components/common/ActionConfirmModal'
+import { RecentlyDeletedView } from '@/components/common/RecentlyDeletedView'
+import type { Workshop, DeletedItemRecord } from '@/types'
 
 export function WorkshopsPage() {
   const { user } = useAuth()
@@ -25,330 +29,366 @@ export function WorkshopsPage() {
   const isStaff = role === 'faculty' || role === 'admin' || role === 'placement_officer'
   const isStudent = role === 'student'
   const studentId = user?.student?.id ?? 'student-1'
+  const toast = useToast()
 
-  const { data: workshops = [] } = useWorkshops(studentId)
-  const registerMutation = useRegisterWorkshop()
-  const cancelMutation = useCancelWorkshopRegistration()
-  const createMutation = useCreateWorkshop()
-
+  const [activeTab, setActiveTab] = useState('workshops')
+  const [workshops, setWorkshops] = useState<Workshop[]>([])
+  const [deletedWorkshops, setDeletedWorkshops] = useState<DeletedItemRecord[]>([])
+  const [isLoading, setIsLoading] = useState(true)
   const [search, setSearch] = useState('')
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
 
-  // Creation State
+  // Modals & confirmation
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
+  const [isConfirmPublishOpen, setIsConfirmPublishOpen] = useState(false)
+  const [workshopToDelete, setWorkshopToDelete] = useState<Workshop | null>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+
   const [newTitle, setNewTitle] = useState('')
   const [newSpeaker, setNewSpeaker] = useState('')
-  const [newVenue, setNewVenue] = useState('Seminar Hall 1')
+  const [newVenue, setNewVenue] = useState('Seminar Hall 1, Block A')
   const [newDate, setNewDate] = useState('')
-  const [newTime, setNewTime] = useState('10:00')
+  const [newTime, setNewTime] = useState('10:00 AM')
   const [newCapacity, setNewCapacity] = useState('60')
   const [newDescription, setNewDescription] = useState('')
 
-  const toggleRegister = async (id: string, isRegistered?: boolean) => {
-    if (isRegistered) {
-      await cancelMutation.mutateAsync({ workshopId: id, studentId })
-    } else {
-      await registerMutation.mutateAsync({ workshopId: id, studentId })
+  const loadData = async () => {
+    setIsLoading(true)
+    try {
+      const [activeList, delList] = await Promise.all([
+        workshopService.getWorkshops(studentId),
+        workshopService.getDeletedWorkshops(),
+      ])
+      setWorkshops(activeList)
+      setDeletedWorkshops(delList)
+    } finally {
+      setIsLoading(false)
     }
   }
 
-  const handleCreateWorkshop = async (e: React.FormEvent) => {
+  useEffect(() => {
+    loadData()
+  }, [studentId])
+
+  const toggleRegister = async (w: Workshop) => {
+    if (w.is_registered) {
+      await workshopService.cancelRegistration(w.id, studentId)
+      toast.success('Registration Cancelled', `You withdrew from "${w.title}".`)
+    } else {
+      const res = await workshopService.registerForWorkshop(w.id, studentId)
+      if (res.success) {
+        toast.success('Registration Confirmed', `You are registered for "${w.title}"!`)
+      } else {
+        toast.error('Registration Failed', res.error)
+      }
+    }
+    await loadData()
+  }
+
+  const handleOpenPublishConfirm = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!newTitle || !newSpeaker || !newDate || !newVenue) return
+    if (!newTitle || !newSpeaker || !newDate || !newVenue) {
+      toast.error('Missing fields', 'Please fill in all required workshop details.')
+      return
+    }
+    setIsConfirmPublishOpen(true)
+  }
 
-    await createMutation.mutateAsync({
-      title: newTitle,
-      speaker: newSpeaker,
-      venue: newVenue,
-      workshop_date: newDate,
-      workshop_time: newTime,
-      capacity: Number(newCapacity) || 50,
-      description: newDescription,
-    })
+  const handleCommitPublish = async () => {
+    setIsSubmitting(true)
+    try {
+      await workshopService.createWorkshop({
+        title: newTitle,
+        speaker: newSpeaker,
+        venue: newVenue,
+        workshop_date: newDate,
+        workshop_time: newTime,
+        capacity: Number(newCapacity) || 60,
+        description: newDescription,
+        created_by: user?.profile?.id,
+      })
 
-    setIsCreateModalOpen(false)
-    setNewTitle('')
-    setNewSpeaker('')
-    setNewDate('')
-    setNewDescription('')
+      toast.success('Workshop Scheduled', `"${newTitle}" is now open for registration.`)
+      setIsConfirmPublishOpen(false)
+      setIsCreateModalOpen(false)
+      setNewTitle('')
+      setNewSpeaker('')
+      setNewDate('')
+      setNewDescription('')
+      await loadData()
+    } catch (err: any) {
+      toast.error('Failed to create workshop', err.message)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleSoftDelete = async () => {
+    if (!workshopToDelete) return
+    setIsSubmitting(true)
+    try {
+      await workshopService.softDeleteWorkshop(workshopToDelete.id, user?.profile?.id)
+      toast.success('Workshop Moved to Trash', 'Moved to Recently Deleted tab.')
+      setWorkshopToDelete(null)
+      await loadData()
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleRestore = async (id: string) => {
+    await workshopService.restoreWorkshop(id)
+    toast.success('Workshop Restored', 'Restored to active listings.')
+    await loadData()
+  }
+
+  const handlePermanentDelete = async (id: string) => {
+    await workshopService.permanentDeleteWorkshop(id)
+    toast.success('Workshop Erased', 'Permanently deleted from database.')
+    await loadData()
   }
 
   const filteredWorkshops = workshops.filter(
     (w) =>
       w.title.toLowerCase().includes(search.toLowerCase()) ||
       w.speaker.toLowerCase().includes(search.toLowerCase()) ||
-      w.topic.toLowerCase().includes(search.toLowerCase())
+      w.description.toLowerCase().includes(search.toLowerCase())
   )
 
+  const tabItems = [
+    { id: 'workshops', label: 'Technical Workshops & Bootcamps', count: workshops.length },
+    ...(isStaff
+      ? [
+          {
+            id: 'trash',
+            label: 'Recently Deleted',
+            badge: deletedWorkshops.length > 0 ? String(deletedWorkshops.length) : undefined,
+          },
+        ]
+      : []),
+  ]
+
   return (
-    <div className="p-4 sm:p-6 space-y-6 max-w-6xl mx-auto">
+    <div className="p-4 sm:p-6 space-y-6 max-w-6xl mx-auto text-left animate-in fade-in duration-200">
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-[var(--text-primary)] flex items-center gap-2">
-            <Wrench className="w-6 h-6" />
-            Skill-Building Workshops & Masterclasses
+          <h1 className="text-2xl font-extrabold tracking-tight text-[var(--text-primary)] flex items-center gap-2">
+            <Wrench className="w-6 h-6 text-indigo-500" />
+            Technical Workshops & Masterclasses
           </h1>
-          <p className="text-sm text-[var(--text-secondary)] mt-1">
-            Interactive hands-on technical bootcamps, industry sessions, and career masterclasses
+          <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+            Hands-on technical bootcamps, industry tooling sessions, and certification workshops.
           </p>
         </div>
 
         {isStaff && (
-          <button
+          <Button
+            size="sm"
             onClick={() => setIsCreateModalOpen(true)}
-            className="mono-btn-primary"
+            leftIcon={<Plus className="w-3.5 h-3.5" />}
           >
-            <Plus className="w-4 h-4" />
-            Host Workshop
-          </button>
+            Schedule Workshop
+          </Button>
         )}
       </div>
 
-      {/* Search */}
-      <div className="relative max-w-md">
-        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)]" />
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search workshops, speakers, topics..."
-          className="w-full pl-9 pr-4 py-2.5 text-xs border border-[var(--border-strong)] rounded-xl bg-[var(--bg-canvas)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--text-primary)]"
-        />
-      </div>
+      {isStaff && <Tabs tabs={tabItems} activeTab={activeTab} onChange={setActiveTab} />}
 
-      {/* Workshops list */}
-      <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {filteredWorkshops.map((workshop) => {
-          const isReg = workshop.is_registered
-          const seatsLeft = workshop.total_seats - workshop.registered_seats
-          const percentFull = Math.round((workshop.registered_seats / workshop.total_seats) * 100)
+      {activeTab === 'workshops' && (
+        <div className="space-y-4">
+          <div className="p-3.5 rounded-2xl bg-[var(--bg-card-muted)] border border-[var(--border-subtle)]">
+            <Input
+              placeholder="Search workshops by topic, speaker, or tech stack..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
 
-          return (
-            <div
-              key={workshop.id}
-              className="bento-card overflow-hidden flex flex-col justify-between hover:border-[var(--border-strong)] transition-all"
-            >
-              <div className="p-6 space-y-4">
-                <div className="flex items-start justify-between gap-2">
-                  <span className="mono-pill text-xs">
-                    {workshop.duration_hours}h Masterclass
-                  </span>
-                  {isReg && (
-                    <span className="mono-pill text-[11px] flex items-center gap-1">
-                      <CheckCircle2 className="w-3 h-3" /> Enrolled
-                    </span>
-                  )}
-                </div>
-
-                <div>
-                  <h3 className="font-bold text-[var(--text-primary)] text-base leading-snug">{workshop.title}</h3>
-                  <p className="text-xs text-[var(--text-secondary)] font-medium mt-1">Topic: {workshop.topic}</p>
-                </div>
-
-                <div className="p-3 bg-[var(--bg-card-muted)] rounded-2xl space-y-2 border border-[var(--border-subtle)]">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-full bg-black text-white dark:bg-white dark:text-black flex items-center justify-center font-bold text-xs">
-                      {workshop.speaker
-                        .split(' ')
-                        .map((n) => n[0])
-                        .join('')
-                        .slice(0, 2)}
+          {isLoading ? (
+            <div className="p-12 text-center text-xs text-[var(--text-muted)] bento-card">
+              Loading workshops...
+            </div>
+          ) : filteredWorkshops.length === 0 ? (
+            <div className="p-12 text-center bento-card space-y-2">
+              <p className="text-sm font-semibold text-[var(--text-primary)]">No workshops found</p>
+              <p className="text-xs text-[var(--text-secondary)]">Check back soon for new technical bootcamps.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {filteredWorkshops.map((w) => (
+                <div
+                  key={w.id}
+                  className="bento-card p-5 flex flex-col justify-between gap-4 hover:border-[var(--border-strong)] transition-all"
+                >
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <Badge variant="solid">MASTERCLASS</Badge>
+                      <span className="mono-pill text-[10px] font-mono">{w.total_seats} Seats</span>
                     </div>
-                    <div>
-                      <p className="text-xs font-bold text-[var(--text-primary)]">{workshop.speaker}</p>
-                      <p className="text-[11px] text-[var(--text-muted)] line-clamp-1 font-mono">
-                        {workshop.speaker_bio || 'Industry Expert & Lead Instructor'}
-                      </p>
+
+                    <h3 className="text-base font-bold text-[var(--text-primary)] leading-snug">{w.title}</h3>
+                    <p className="text-xs text-[var(--text-secondary)] line-clamp-3 leading-relaxed">{w.description}</p>
+
+                    <div className="space-y-1.5 pt-2 border-t border-[var(--border-subtle)] text-xs text-[var(--text-secondary)]">
+                      <div className="flex items-center gap-1.5">
+                        <Users className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                        <span className="font-semibold text-[var(--text-primary)]">{w.speaker}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 font-mono">
+                        <Clock className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                        <span>{formatDate(w.workshop_date)} · {w.workshop_time}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 font-mono">
+                        <MapPin className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                        <span>{w.venue}</span>
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <div className="space-y-2 text-xs text-[var(--text-secondary)]">
-                  <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-1">
-                      <Clock className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-                      {formatDate(workshop.workshop_date)} @ {formatTime(workshop.workshop_time)}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-                      {workshop.venue}
-                    </span>
-                  </div>
-
-                  {/* Seat progress */}
-                  <div className="pt-2">
-                    <div className="flex justify-between text-[11px] mb-1 font-mono">
-                      <span className="text-[var(--text-muted)]">Seats Capacity</span>
-                      <span className="font-medium text-[var(--text-primary)]">
-                        {workshop.registered_seats}/{workshop.total_seats} ({seatsLeft} left)
-                      </span>
-                    </div>
-                    <div className="w-full bg-[var(--bg-card-muted)] border border-[var(--border-subtle)] h-2 rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-[var(--text-primary)] rounded-full transition-all"
-                        style={{ width: `${percentFull}%` }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="p-6 pt-0">
-                {isStudent ? (
-                  <button
-                    onClick={() => toggleRegister(workshop.id, isReg)}
-                    className={`w-full py-2.5 px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                      isReg
-                        ? 'mono-btn-secondary hover:text-red-500'
-                        : seatsLeft === 0
-                        ? 'bg-[var(--bg-card-muted)] text-[var(--text-muted)] cursor-not-allowed border border-[var(--border-subtle)]'
-                        : 'mono-btn-primary'
-                    }`}
-                    disabled={!isReg && seatsLeft === 0}
-                  >
-                    {isReg ? (
-                      'Cancel Enrollment'
-                    ) : seatsLeft === 0 ? (
-                      'Seats Full'
+                  <div className="flex items-center justify-between pt-2 border-t border-[var(--border-subtle)] gap-2">
+                    {isStudent ? (
+                      <Button
+                        variant={w.is_registered ? 'secondary' : 'primary'}
+                        size="sm"
+                        onClick={() => toggleRegister(w)}
+                        leftIcon={w.is_registered ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> : undefined}
+                        className="w-full"
+                      >
+                        {w.is_registered ? 'Registered (Cancel)' : 'Register For Workshop'}
+                      </Button>
                     ) : (
                       <>
-                        <span>Reserve Seat</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
+                        <span className="text-xs text-[var(--text-muted)] font-mono">
+                          {w.registered_seats} Enrolled
+                        </span>
+                        {isStaff && (
+                          <Button
+                            variant="danger"
+                            size="sm"
+                            onClick={() => setWorkshopToDelete(w)}
+                            leftIcon={<Trash2 className="w-3.5 h-3.5" />}
+                          >
+                            Remove
+                          </Button>
+                        )}
                       </>
                     )}
-                  </button>
-                ) : (
-                  <div className="text-center py-1.5 bg-[var(--bg-card-muted)] border border-[var(--border-subtle)] rounded-xl text-xs text-[var(--text-muted)] font-mono">
-                    Staff Managed Workshop
                   </div>
-                )}
-              </div>
+                </div>
+              ))}
             </div>
-          )
-        })}
-      </div>
-
-      {/* CREATE WORKSHOP MODAL */}
-      {isCreateModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[var(--bg-card)] rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-[var(--border-strong)]">
-            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
-              <h3 className="text-base font-bold text-[var(--text-primary)]">Host Skill Workshop</h3>
-              <button
-                onClick={() => setIsCreateModalOpen(false)}
-                className="text-[var(--text-muted)] hover:text-[var(--text-primary)] p-1 rounded-lg"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateWorkshop} className="space-y-4 text-xs">
-              <div>
-                <label className="block font-bold text-[var(--text-primary)] mb-1">Workshop Title *</label>
-                <input
-                  type="text"
-                  required
-                  value={newTitle}
-                  onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="e.g. Production Microservices with Docker & Kubernetes"
-                  className="w-full p-2.5 border border-[var(--border-strong)] rounded-2xl bg-[var(--bg-canvas)] text-[var(--text-primary)] focus:outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-[var(--text-primary)] mb-1">Speaker / Mentor *</label>
-                  <input
-                    type="text"
-                    required
-                    value={newSpeaker}
-                    onChange={(e) => setNewSpeaker(e.target.value)}
-                    placeholder="e.g. Dr. Ramesh Kumar"
-                    className="w-full p-2.5 border border-[var(--border-strong)] rounded-2xl bg-[var(--bg-canvas)] text-[var(--text-primary)] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-bold text-[var(--text-primary)] mb-1">Max Capacity</label>
-                  <input
-                    type="number"
-                    min="10"
-                    value={newCapacity}
-                    onChange={(e) => setNewCapacity(e.target.value)}
-                    className="w-full p-2.5 border border-[var(--border-strong)] rounded-2xl bg-[var(--bg-canvas)] text-[var(--text-primary)] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-[var(--text-primary)] mb-1">Date *</label>
-                  <input
-                    type="date"
-                    required
-                    value={newDate}
-                    onChange={(e) => setNewDate(e.target.value)}
-                    className="w-full p-2.5 border border-[var(--border-strong)] rounded-2xl bg-[var(--bg-canvas)] text-[var(--text-primary)] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-bold text-[var(--text-primary)] mb-1">Start Time</label>
-                  <input
-                    type="time"
-                    value={newTime}
-                    onChange={(e) => setNewTime(e.target.value)}
-                    className="w-full p-2.5 border border-[var(--border-strong)] rounded-2xl bg-[var(--bg-canvas)] text-[var(--text-primary)] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-bold text-[var(--text-primary)] mb-1">Venue *</label>
-                <input
-                  type="text"
-                  required
-                  value={newVenue}
-                  onChange={(e) => setNewVenue(e.target.value)}
-                  placeholder="e.g. Seminar Hall 2 / AI Compute Lab"
-                  className="w-full p-2.5 border border-[var(--border-strong)] rounded-2xl bg-[var(--bg-canvas)] text-[var(--text-primary)] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block font-bold text-[var(--text-primary)] mb-1">Overview & Curriculum</label>
-                <textarea
-                  rows={3}
-                  value={newDescription}
-                  onChange={(e) => setNewDescription(e.target.value)}
-                  placeholder="Key takeaways, prerequisites, tools installed, and live demo breakdown..."
-                  className="w-full p-2.5 border border-[var(--border-strong)] rounded-2xl bg-[var(--bg-canvas)] text-[var(--text-primary)] focus:outline-none"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2.5 pt-3 border-t border-[var(--border-subtle)]">
-                <button
-                  type="button"
-                  onClick={() => setIsCreateModalOpen(false)}
-                  className="px-4 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={createMutation.isPending}
-                  className="mono-btn-primary py-2 px-5 text-xs"
-                >
-                  {createMutation.isPending ? (
-                    <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Publishing...</>
-                  ) : (
-                    'Publish Workshop'
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
+          )}
         </div>
       )}
+
+      {activeTab === 'trash' && isStaff && (
+        <RecentlyDeletedView
+          moduleName="Workshops"
+          items={deletedWorkshops}
+          onRestore={handleRestore}
+          onPermanentDelete={handlePermanentDelete}
+          isLoading={isLoading}
+        />
+      )}
+
+      {/* Schedule Workshop Modal */}
+      <Modal
+        isOpen={isCreateModalOpen}
+        onClose={() => setIsCreateModalOpen(false)}
+        title="Schedule Technical Workshop"
+        subtitle="Publish practical workshop session"
+        maxWidth="lg"
+      >
+        <form onSubmit={handleOpenPublishConfirm} className="space-y-4">
+          <Input
+            label="Workshop Title"
+            required
+            placeholder="e.g. Microservices with Kubernetes & Istio Service Mesh"
+            value={newTitle}
+            onChange={(e) => setNewTitle(e.target.value)}
+          />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Input
+              label="Speaker / Instructor"
+              required
+              placeholder="e.g. Dr. Alex Mercer, Cloud Architect"
+              value={newSpeaker}
+              onChange={(e) => setNewSpeaker(e.target.value)}
+            />
+            <Input
+              label="Venue"
+              required
+              value={newVenue}
+              onChange={(e) => setNewVenue(e.target.value)}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Input
+              label="Date"
+              type="date"
+              required
+              value={newDate}
+              onChange={(e) => setNewDate(e.target.value)}
+            />
+            <Input
+              label="Time"
+              required
+              value={newTime}
+              onChange={(e) => setNewTime(e.target.value)}
+            />
+            <Input
+              label="Capacity"
+              type="number"
+              required
+              value={newCapacity}
+              onChange={(e) => setNewCapacity(e.target.value)}
+            />
+          </div>
+
+          <Textarea
+            label="Course Outline & Prerequisites"
+            required
+            rows={3}
+            value={newDescription}
+            onChange={(e) => setNewDescription(e.target.value)}
+          />
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
+            <Button variant="secondary" size="sm" onClick={() => setIsCreateModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" size="sm">
+              Review & Schedule
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Confirmation Modal */}
+      <ActionConfirmModal
+        isOpen={isConfirmPublishOpen}
+        onClose={() => setIsConfirmPublishOpen(false)}
+        onConfirm={handleCommitPublish}
+        title="Confirm Workshop Publication"
+        message={`Are you sure you want to schedule "${newTitle}" with ${newSpeaker}?`}
+        confirmText="Schedule Workshop"
+        variant="primary"
+        isLoading={isSubmitting}
+      />
+
+      {/* Soft-Delete Dialog */}
+      <ActionConfirmModal
+        isOpen={Boolean(workshopToDelete)}
+        onClose={() => setWorkshopToDelete(null)}
+        onConfirm={handleSoftDelete}
+        title="Remove Workshop"
+        message={`Are you sure you want to remove "${workshopToDelete?.title}"?`}
+        confirmText="Move to Trash"
+        variant="danger"
+        isLoading={isSubmitting}
+      />
     </div>
   )
 }

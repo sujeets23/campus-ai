@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Megaphone, Plus, Trash2, Send, Clock, Calendar, CheckCircle2 } from 'lucide-react'
+import { Megaphone, Plus, Trash2 } from 'lucide-react'
 import { useAuth } from '@/features/auth/AuthContext'
 import { announcementService } from '@/services/announcementService'
 import { facultyService } from '@/services/facultyService'
@@ -8,21 +8,26 @@ import { Input } from '@/components/ui/Input'
 import { Textarea } from '@/components/ui/Textarea'
 import { Select } from '@/components/ui/Select'
 import { Modal } from '@/components/ui/Modal'
+import { Tabs } from '@/components/ui/Tabs'
 import { DataTable, type Column } from '@/components/ui/DataTable'
 import { Badge } from '@/components/ui/Badge'
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
-import type { Announcement, AnnouncementCategory, AnnouncementPriority, FacultyClass } from '@/types'
+import { ActionConfirmModal } from '@/components/common/ActionConfirmModal'
+import { RecentlyDeletedView } from '@/components/common/RecentlyDeletedView'
+import type { Announcement, AnnouncementCategory, AnnouncementPriority, FacultyClass, DeletedItemRecord } from '@/types'
 
 export function FacultyAnnouncements() {
   const { user } = useAuth()
   const facultyId = user?.faculty?.id || 'fac-1'
   const toast = useToast()
 
+  const [activeTab, setActiveTab] = useState('active')
   const [announcements, setAnnouncements] = useState<Announcement[]>([])
+  const [deletedAnnouncements, setDeletedAnnouncements] = useState<DeletedItemRecord[]>([])
   const [classes, setClasses] = useState<FacultyClass[]>([])
   const [modalOpen, setModalOpen] = useState(false)
-  const [deleteTarget, setDeleteTarget] = useState<Announcement | null>(null)
+  const [isPublishConfirmOpen, setIsPublishConfirmOpen] = useState(false)
+  const [announcementToDelete, setAnnouncementToDelete] = useState<Announcement | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
 
@@ -37,11 +42,13 @@ export function FacultyAnnouncements() {
   const loadData = async () => {
     setIsLoading(true)
     try {
-      const [anns, cls] = await Promise.all([
+      const [anns, del, cls] = await Promise.all([
         announcementService.getAnnouncements(),
+        announcementService.getDeletedAnnouncements(),
         facultyService.getMyClasses(facultyId),
       ])
       setAnnouncements(anns)
+      setDeletedAnnouncements(del)
       setClasses(cls)
     } finally {
       setIsLoading(false)
@@ -52,8 +59,16 @@ export function FacultyAnnouncements() {
     loadData()
   }, [facultyId])
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const handleOpenPublish = (e: React.FormEvent) => {
     e.preventDefault()
+    if (!formData.title || !formData.content) {
+      toast.error('Required Fields', 'Title and Content are required.')
+      return
+    }
+    setIsPublishConfirmOpen(true)
+  }
+
+  const handleCommitPublish = async () => {
     setIsSubmitting(true)
     try {
       await announcementService.createAnnouncement({
@@ -61,10 +76,11 @@ export function FacultyAnnouncements() {
         content: formData.content,
         category: formData.category,
         priority: formData.priority,
-        author_id: user?.profile?.id,
-        status: 'published',
+        target_role: 'student',
+        created_by: user?.profile?.id,
       })
-      toast.success('Notice Published', `"${formData.title}" delivered to student feeds.`)
+      toast.success('Announcement Broadcasted', 'Notice published to enrolled students.')
+      setIsPublishConfirmOpen(false)
       setModalOpen(false)
       setFormData({
         title: '',
@@ -81,25 +97,35 @@ export function FacultyAnnouncements() {
     }
   }
 
-  const handleDelete = async () => {
-    if (!deleteTarget) return
+  const handleSoftDelete = async () => {
+    if (!announcementToDelete) return
     setIsSubmitting(true)
     try {
-      await announcementService.deleteAnnouncement(deleteTarget.id)
-      toast.success('Notice Removed', 'Announcement deleted.')
-      setDeleteTarget(null)
+      await announcementService.softDeleteAnnouncement(announcementToDelete.id, user?.profile?.id)
+      toast.success('Moved to Trash', 'Announcement moved to Recently Deleted tab.')
+      setAnnouncementToDelete(null)
       await loadData()
-    } catch (err: any) {
-      toast.error('Delete failed', err.message)
     } finally {
       setIsSubmitting(false)
     }
   }
 
+  const handleRestore = async (id: string) => {
+    await announcementService.restoreAnnouncement(id)
+    toast.success('Announcement Restored', 'Notice restored to active list.')
+    await loadData()
+  }
+
+  const handlePermanentDelete = async (id: string) => {
+    await announcementService.permanentDeleteAnnouncement(id)
+    toast.success('Notice Erased', 'Permanently removed from database.')
+    await loadData()
+  }
+
   const columns: Column<Announcement>[] = [
     {
       key: 'title',
-      header: 'Notice & Category',
+      header: 'Title & Summary',
       sortable: true,
       render: (r) => (
         <div className="space-y-1">
@@ -112,66 +138,92 @@ export function FacultyAnnouncements() {
       ),
     },
     {
+      key: 'priority',
+      header: 'Priority',
+      render: (r) => <span className="mono-pill text-[10px] uppercase font-bold">{r.priority}</span>,
+    },
+    {
       key: 'published_at',
-      header: 'Published Date',
+      header: 'Date',
       sortable: true,
-      render: (r) => (
-        <span className="font-mono text-xs text-[var(--text-muted)]">
-          {new Date(r.published_at || Date.now()).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}
-        </span>
-      ),
+      render: (r) => <span className="font-mono text-xs">{r.published_at ? new Date(r.published_at).toLocaleDateString() : 'Recent'}</span>,
     },
     {
       key: 'actions',
       header: 'Actions',
-      className: 'text-right',
       render: (r) => (
-        <button
-          onClick={() => setDeleteTarget(r)}
-          className="p-1.5 text-[var(--text-muted)] hover:text-red-500 rounded-xl transition-colors cursor-pointer"
+        <Button
+          variant="danger"
+          size="sm"
+          onClick={() => setAnnouncementToDelete(r)}
+          leftIcon={<Trash2 className="w-3.5 h-3.5" />}
         >
-          <Trash2 className="w-4 h-4" />
-        </button>
+          Remove
+        </Button>
       ),
     },
   ]
 
+  const tabs = [
+    { id: 'active', label: 'Class Announcements', count: announcements.length },
+    {
+      id: 'trash',
+      label: 'Recently Deleted',
+      badge: deletedAnnouncements.length > 0 ? String(deletedAnnouncements.length) : undefined,
+    },
+  ]
+
   return (
-    <div className="space-y-6 text-left animate-in fade-in duration-200">
+    <div className="space-y-6 text-left animate-in fade-in duration-200 max-w-6xl mx-auto">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
-            Class Notices & Course Announcements
+          <h1 className="text-2xl font-extrabold tracking-tight text-[var(--text-primary)] flex items-center gap-2">
+            <Megaphone className="w-6 h-6 text-indigo-500" />
+            Class Announcements & Broadcasts
           </h1>
           <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-            Publish reminders, extra class notices, assignment updates, and lab schedules to your students.
+            Post updates, deadline extensions, and course materials to your assigned students.
           </p>
         </div>
         <Button size="sm" onClick={() => setModalOpen(true)} leftIcon={<Plus className="w-3.5 h-3.5" />}>
-          Post Class Notice
+          Post Announcement
         </Button>
       </div>
 
-      <DataTable
-        columns={columns}
-        data={announcements}
-        searchKey="title"
-        searchPlaceholder="Search announcements..."
-        isLoading={isLoading}
-      />
+      <Tabs tabs={tabs} activeTab={activeTab} onChange={setActiveTab} />
 
+      {activeTab === 'active' && (
+        <DataTable
+          columns={columns}
+          data={announcements}
+          searchKey="title"
+          searchPlaceholder="Search announcements..."
+        />
+      )}
+
+      {activeTab === 'trash' && (
+        <RecentlyDeletedView
+          moduleName="Announcements"
+          items={deletedAnnouncements}
+          onRestore={handleRestore}
+          onPermanentDelete={handlePermanentDelete}
+          isLoading={isLoading}
+        />
+      )}
+
+      {/* Post Modal */}
       <Modal
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
-        title="Post Class Notice"
-        subtitle="Deliver notice to students enrolled in your course"
+        title="Broadcast Class Announcement"
+        subtitle="Notify your enrolled sections with course updates"
         maxWidth="lg"
       >
-        <form onSubmit={handleCreate} className="space-y-4">
+        <form onSubmit={handleOpenPublish} className="space-y-4">
           <Input
-            label="Notice Title"
+            label="Subject Headline"
             required
-            placeholder="e.g. Extra Lecture for Distributed Systems (Thursday 3 PM)"
+            placeholder="e.g. Distributed Systems Lab Submission Deadline Extended"
             value={formData.title}
             onChange={(e) => setFormData({ ...formData, title: e.target.value })}
           />
@@ -182,31 +234,30 @@ export function FacultyAnnouncements() {
               value={formData.target_class}
               onChange={(e) => setFormData({ ...formData, target_class: e.target.value })}
             >
-              <option value="all">All My Assigned Classes</option>
+              <option value="all">All My Classes</option>
               {classes.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.subject_code} (Section {c.section_name})
+                  {c.subject?.name || c.subject_name} - Sec {c.section?.name || c.section_name}
                 </option>
               ))}
             </Select>
-
             <Select
-              label="Priority"
+              label="Priority Level"
               value={formData.priority}
-              onChange={(e) => setFormData({ ...formData, priority: e.target.value as AnnouncementPriority })}
+              onChange={(e) => setFormData({ ...formData, priority: e.target.value as any })}
             >
-              <option value="low">Low Priority</option>
-              <option value="medium">Medium (Normal)</option>
-              <option value="high">High Priority</option>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
               <option value="urgent">Urgent</option>
             </Select>
           </div>
 
           <Textarea
-            label="Notice Content & Instructions"
+            label="Announcement Message"
             required
             rows={4}
-            placeholder="Provide timing details, classroom location, and preparation notes..."
+            placeholder="Type your announcement details here..."
             value={formData.content}
             onChange={(e) => setFormData({ ...formData, content: e.target.value })}
           />
@@ -215,19 +266,34 @@ export function FacultyAnnouncements() {
             <Button variant="secondary" size="sm" onClick={() => setModalOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" size="sm" isLoading={isSubmitting} leftIcon={<Send className="w-3.5 h-3.5" />}>
-              Publish Notice
+            <Button type="submit" size="sm">
+              Review & Broadcast
             </Button>
           </div>
         </form>
       </Modal>
 
-      <ConfirmDialog
-        isOpen={!!deleteTarget}
-        onClose={() => setDeleteTarget(null)}
-        onConfirm={handleDelete}
-        title="Delete Notice"
-        message={`Are you sure you want to delete "${deleteTarget?.title}"?`}
+      {/* Confirmation Modal */}
+      <ActionConfirmModal
+        isOpen={isPublishConfirmOpen}
+        onClose={() => setIsPublishConfirmOpen(false)}
+        onConfirm={handleCommitPublish}
+        title="Broadcast Class Announcement"
+        message={`Are you sure you want to broadcast "${formData.title}" to your students?`}
+        confirmText="Broadcast Notice"
+        variant="primary"
+        isLoading={isSubmitting}
+      />
+
+      {/* Soft-Delete Dialog */}
+      <ActionConfirmModal
+        isOpen={Boolean(announcementToDelete)}
+        onClose={() => setAnnouncementToDelete(null)}
+        onConfirm={handleSoftDelete}
+        title="Remove Announcement"
+        message={`Are you sure you want to move "${announcementToDelete?.title}" to trash?`}
+        confirmText="Move to Trash"
+        variant="danger"
         isLoading={isSubmitting}
       />
     </div>

@@ -424,4 +424,28 @@ export const studyMaterialService = {
     }
     return true
   },
+
+  async deleteMaterial(id: string): Promise<boolean> {
+    return this.softDeleteMaterial(id)
+  },
+
+  async addFacultyRemark(data: { student_id: string; faculty_id: string; category: string; remark: string; is_private?: boolean }): Promise<any> {
+    if (!isSupabaseConfigured()) return { id: `rem-${Date.now()}`, ...data }
+    try {
+      const { data: inserted } = await (supabase.from('faculty_remarks') as any).insert(data).select().single()
+      return inserted || { id: `rem-${Date.now()}`, ...data }
+    } catch {
+      return { id: `rem-${Date.now()}`, ...data }
+    }
+  },
+
+  async getFacultyRemarks(studentId: string): Promise<any[]> {
+    if (!isSupabaseConfigured()) return []
+    try {
+      const { data } = await (supabase.from('faculty_remarks') as any).select('*').eq('student_id', studentId)
+      return data || []
+    } catch {
+      return []
+    }
+  },
 }

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useAuth } from '@/features/auth/AuthContext'
 import { formatDate, formatTime } from '@/lib/utils'
 import {
@@ -9,15 +9,21 @@ import {
   Search,
   Sparkles,
   Plus,
-  X,
-  Loader2,
+  Trash2,
+  Clock,
 } from 'lucide-react'
-import {
-  useEvents,
-  useRegisterEvent,
-  useCancelEventRegistration,
-  useCreateEvent,
-} from '@/hooks/useCampusData'
+import { eventService } from '@/services/eventService'
+import { Button } from '@/components/ui/Button'
+import { Input } from '@/components/ui/Input'
+import { Select } from '@/components/ui/Select'
+import { Textarea } from '@/components/ui/Textarea'
+import { Modal } from '@/components/ui/Modal'
+import { Tabs } from '@/components/ui/Tabs'
+import { Badge } from '@/components/ui/Badge'
+import { useToast } from '@/components/ui/Toast'
+import { ActionConfirmModal } from '@/components/common/ActionConfirmModal'
+import { RecentlyDeletedView } from '@/components/common/RecentlyDeletedView'
+import type { Event, DeletedItemRecord } from '@/types'
 
 export function EventsPage() {
   const { user } = useAuth()
@@ -25,57 +31,128 @@ export function EventsPage() {
   const isStaff = role === 'faculty' || role === 'admin' || role === 'placement_officer'
   const isStudent = role === 'student'
   const studentId = user?.student?.id ?? 'student-1'
+  const toast = useToast()
 
-  const { data: events = [] } = useEvents(studentId)
-  const registerMutation = useRegisterEvent()
-  const cancelMutation = useCancelEventRegistration()
-  const createMutation = useCreateEvent()
-
+  const [activeTab, setActiveTab] = useState('events')
+  const [events, setEvents] = useState<Event[]>([])
+  const [deletedEvents, setDeletedEvents] = useState<DeletedItemRecord[]>([])
+  const [isLoading, setIsLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [selectedCategory, setSelectedCategory] = useState<string>('all')
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
 
-  // Creation State
+  // Creation & Confirmation States
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
+  const [isConfirmPublishOpen, setIsConfirmPublishOpen] = useState(false)
+  const [eventToDelete, setEventToDelete] = useState<Event | null>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+
   const [newTitle, setNewTitle] = useState('')
   const [newOrganizer, setNewOrganizer] = useState(user?.profile?.name || 'Department Council')
   const [newCategory, setNewCategory] = useState('Technical')
-  const [newVenue, setNewVenue] = useState('Auditorium 1')
+  const [newVenue, setNewVenue] = useState('Main Auditorium, Block C')
   const [newEventDate, setNewEventDate] = useState('')
-  const [newEventTime, setNewEventTime] = useState('10:00')
+  const [newEventTime, setNewEventTime] = useState('10:00 AM')
   const [newCapacity, setNewCapacity] = useState('200')
   const [newDeadline, setNewDeadline] = useState('')
   const [newDescription, setNewDescription] = useState('')
 
-  const categories = ['all', ...Array.from(new Set(events.map((e) => e.category)))]
-
-  const toggleRegister = async (id: string, isRegistered?: boolean) => {
-    if (isRegistered) {
-      await cancelMutation.mutateAsync({ eventId: id, studentId })
-    } else {
-      await registerMutation.mutateAsync({ eventId: id, studentId })
+  const loadData = async () => {
+    setIsLoading(true)
+    try {
+      const [activeList, delList] = await Promise.all([
+        eventService.getEvents(studentId),
+        eventService.getDeletedEvents(),
+      ])
+      setEvents(activeList)
+      setDeletedEvents(delList)
+    } finally {
+      setIsLoading(false)
     }
   }
 
-  const handleCreateEvent = async (e: React.FormEvent) => {
+  useEffect(() => {
+    loadData()
+  }, [studentId])
+
+  const categories = ['all', ...Array.from(new Set(events.map((e) => e.category)))]
+
+  const toggleRegister = async (event: Event) => {
+    if (event.is_registered) {
+      await eventService.cancelRegistration(event.id, studentId)
+      toast.success('Registration Cancelled', `You withdrew from ${event.title}.`)
+    } else {
+      const res = await eventService.registerForEvent(event.id, studentId)
+      if (res.success) {
+        toast.success('Registration Confirmed', `You are registered for ${event.title}!`)
+      } else {
+        toast.error('Registration Failed', res.error)
+      }
+    }
+    await loadData()
+  }
+
+  const handleOpenPublishConfirm = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!newTitle || !newEventDate || !newVenue) return
+    if (!newTitle || !newEventDate || !newVenue) {
+      toast.error('Missing required fields', 'Please fill in Title, Date, and Venue.')
+      return
+    }
+    setIsConfirmPublishOpen(true)
+  }
 
-    await createMutation.mutateAsync({
-      title: newTitle,
-      organizer: newOrganizer,
-      category: newCategory,
-      venue: newVenue,
-      event_date: newEventDate,
-      event_time: newEventTime,
-      capacity: Number(newCapacity) || 100,
-      registration_deadline: newDeadline ? new Date(newDeadline).toISOString() : undefined,
-      description: newDescription,
-    })
+  const handleCommitCreateEvent = async () => {
+    setIsSubmitting(true)
+    try {
+      await eventService.createEvent({
+        title: newTitle,
+        organizer: newOrganizer,
+        category: newCategory,
+        venue: newVenue,
+        event_date: newEventDate,
+        event_time: newEventTime,
+        capacity: Number(newCapacity) || 100,
+        registration_deadline: newDeadline ? new Date(newDeadline).toISOString() : undefined,
+        description: newDescription,
+        created_by: user?.profile?.id,
+      })
 
-    setIsCreateModalOpen(false)
-    setNewTitle('')
-    setNewEventDate('')
-    setNewDescription('')
+      toast.success('Event Published', `"${newTitle}" is now live for student registrations.`)
+      setIsConfirmPublishOpen(false)
+      setIsCreateModalOpen(false)
+      setNewTitle('')
+      setNewEventDate('')
+      setNewDescription('')
+      await loadData()
+    } catch (err: any) {
+      toast.error('Publish Failed', err.message)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleSoftDelete = async () => {
+    if (!eventToDelete) return
+    setIsSubmitting(true)
+    try {
+      await eventService.softDeleteEvent(eventToDelete.id, user?.profile?.id, user?.profile?.name)
+      toast.success('Event Removed', 'Moved to Recently Deleted tab.')
+      setEventToDelete(null)
+      await loadData()
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleRestoreEvent = async (id: string) => {
+    await eventService.restoreEvent(id)
+    toast.success('Event Restored', 'Event has been restored to active listing.')
+    await loadData()
+  }
+
+  const handlePermanentDeleteEvent = async (id: string) => {
+    await eventService.permanentDeleteEvent(id)
+    toast.success('Event Erased', 'Record permanently deleted from database.')
+    await loadData()
   }
 
   const filteredEvents = events.filter((e) => {
@@ -88,302 +165,284 @@ export function EventsPage() {
     return matchesSearch && matchesCategory
   })
 
+  const tabItems = [
+    { id: 'events', label: 'Active Events & Hackathons', count: events.length },
+    ...(isStaff
+      ? [
+          {
+            id: 'trash',
+            label: 'Recently Deleted',
+            badge: deletedEvents.length > 0 ? String(deletedEvents.length) : undefined,
+          },
+        ]
+      : []),
+  ]
+
   return (
-    <div className="p-4 sm:p-6 space-y-6 max-w-6xl mx-auto">
+    <div className="p-4 sm:p-6 space-y-6 max-w-6xl mx-auto text-left animate-in fade-in duration-200">
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-            <Calendar className="w-6 h-6 text-indigo-600" />
+          <h1 className="text-2xl font-extrabold tracking-tight text-[var(--text-primary)] flex items-center gap-2">
+            <Calendar className="w-6 h-6 text-indigo-500" />
             Campus Events & Festivals
           </h1>
-          <p className="text-sm text-gray-500 mt-1">
-            Discover cultural, technical, and institutional events happening across campus
+          <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+            Discover cultural, technical, and institutional events happening across campus.
           </p>
         </div>
 
         {isStaff && (
-          <button
+          <Button
+            size="sm"
             onClick={() => setIsCreateModalOpen(true)}
-            className="flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl shadow-sm transition-all self-start sm:self-auto"
+            leftIcon={<Plus className="w-3.5 h-3.5" />}
           >
-            <Plus className="w-4 h-4" />
-            Create Event
-          </button>
+            Publish New Event
+          </Button>
         )}
       </div>
 
-      {/* Filter and Search Bar */}
-      <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search events, organizers, venues..."
-            className="w-full pl-9 pr-4 py-2.5 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-          />
-        </div>
+      {isStaff && <Tabs tabs={tabItems} activeTab={activeTab} onChange={setActiveTab} />}
 
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          {categories.map((cat) => (
-            <button
-              key={cat}
-              onClick={() => setSelectedCategory(cat)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium capitalize whitespace-nowrap transition-all ${
-                selectedCategory === cat
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'bg-white border border-gray-200 text-gray-600 hover:bg-gray-50'
-              }`}
-            >
-              {cat === 'all' ? 'All Categories' : cat}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Events Grid */}
-      {filteredEvents.length === 0 ? (
-        <div className="text-center py-16 bg-white rounded-xl border border-gray-100">
-          <Calendar className="w-10 h-10 text-gray-300 mx-auto mb-3" />
-          <p className="font-semibold text-gray-700">No events found</p>
-          <p className="text-sm text-gray-400 mt-1">
-            Try changing your search keywords or category filters
-          </p>
-        </div>
-      ) : (
-        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredEvents.map((event) => {
-            const isReg = event.is_registered
-            return (
-              <div
-                key={event.id}
-                className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden flex flex-col hover:shadow-md transition-shadow"
-              >
-                {/* Event banner header */}
-                <div className="h-32 bg-gradient-to-r from-indigo-500 to-purple-600 p-5 flex flex-col justify-between relative text-white">
-                  <div className="flex items-center justify-between z-10">
-                    <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-white/20 backdrop-blur-md">
-                      {event.category}
-                    </span>
-                    {isReg && (
-                      <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500 text-white flex items-center gap-1">
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Registered
-                      </span>
-                    )}
-                  </div>
-                  <div className="z-10">
-                    <span className="text-xs font-medium text-indigo-100">
-                      Organized by {event.organizer}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Event Details */}
-                <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
-                  <div>
-                    <h3 className="font-bold text-gray-900 text-base line-clamp-1">
-                      {event.title}
-                    </h3>
-                    <p className="text-sm text-gray-600 mt-2 line-clamp-3 leading-relaxed">
-                      {event.description}
-                    </p>
-                  </div>
-
-                  <div className="space-y-2 pt-2 border-t border-gray-100 text-xs text-gray-600">
-                    <div className="flex items-center justify-between">
-                      <span className="flex items-center gap-1.5 text-gray-700">
-                        <Calendar className="w-3.5 h-3.5 text-indigo-600" />
-                        {formatDate(event.event_date)} at {formatTime(event.event_time)}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between">
-                      <span className="flex items-center gap-1.5 text-gray-700">
-                        <MapPin className="w-3.5 h-3.5 text-rose-500" />
-                        {event.venue}
-                      </span>
-                      <span className="flex items-center gap-1 text-gray-500">
-                        <Users className="w-3.5 h-3.5" />
-                        {event.registrations_count ?? 0} / {event.capacity} registered
-                      </span>
-                    </div>
-
-                    {event.registration_deadline && (
-                      <p className="text-[11px] text-amber-600 font-medium pt-1">
-                        Deadline: {formatDate(event.registration_deadline)}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Register Button for Student */}
-                  {isStudent ? (
-                    <button
-                      onClick={() => toggleRegister(event.id, isReg)}
-                      className={`w-full py-2.5 px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
-                        isReg
-                          ? 'bg-red-50 text-red-600 hover:bg-red-100 border border-red-200'
-                          : 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm'
-                      }`}
-                    >
-                      {isReg ? (
-                        'Cancel Registration'
-                      ) : (
-                        <>
-                          <Sparkles className="w-3.5 h-3.5" />
-                          Register Now
-                        </>
-                      )}
-                    </button>
-                  ) : (
-                    <div className="text-center py-1 bg-gray-50 rounded-lg text-xs text-gray-500">
-                      Staff Managed Event
-                    </div>
-                  )}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      )}
-
-      {/* CREATE EVENT MODAL */}
-      {isCreateModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-gray-100">
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-gray-900">Create Campus Event</h3>
-              <button
-                onClick={() => setIsCreateModalOpen(false)}
-                className="text-gray-400 hover:text-gray-600 p-1 rounded-lg hover:bg-gray-100"
-              >
-                <X className="w-5 h-5" />
-              </button>
+      {/* ============================================================
+          TAB 1: ACTIVE EVENTS
+         ============================================================ */}
+      {activeTab === 'events' && (
+        <div className="space-y-6">
+          {/* Search & Filter Toolbar */}
+          <div className="flex flex-col sm:flex-row gap-3">
+            <div className="flex-1">
+              <Input
+                placeholder="Search events by title, agenda, or venue..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
             </div>
-
-            <form onSubmit={handleCreateEvent} className="space-y-4 text-sm">
-              <div>
-                <label className="block font-medium text-gray-700 mb-1">Event Title *</label>
-                <input
-                  type="text"
-                  required
-                  value={newTitle}
-                  onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="e.g. AI & Robotics National Symposium"
-                  className="w-full px-3 py-2 border rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-medium text-gray-700 mb-1">Category</label>
-                  <select
-                    value={newCategory}
-                    onChange={(e) => setNewCategory(e.target.value)}
-                    className="w-full px-3 py-2 border rounded-xl bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-                  >
-                    <option value="Technical">Technical</option>
-                    <option value="Cultural">Cultural</option>
-                    <option value="Sports">Sports</option>
-                    <option value="Career">Career & Placement</option>
-                    <option value="General">General</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block font-medium text-gray-700 mb-1">Organizer / Club</label>
-                  <input
-                    type="text"
-                    required
-                    value={newOrganizer}
-                    onChange={(e) => setNewOrganizer(e.target.value)}
-                    placeholder="e.g. GDSC Chapter"
-                    className="w-full px-3 py-2 border rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block font-medium text-gray-700 mb-1">Event Date *</label>
-                  <input
-                    type="date"
-                    required
-                    value={newEventDate}
-                    onChange={(e) => setNewEventDate(e.target.value)}
-                    className="w-full px-3 py-2 border rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-medium text-gray-700 mb-1">Start Time</label>
-                  <input
-                    type="time"
-                    value={newEventTime}
-                    onChange={(e) => setNewEventTime(e.target.value)}
-                    className="w-full px-3 py-2 border rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-medium text-gray-700 mb-1">Max Capacity</label>
-                  <input
-                    type="number"
-                    min="10"
-                    value={newCapacity}
-                    onChange={(e) => setNewCapacity(e.target.value)}
-                    className="w-full px-3 py-2 border rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-medium text-gray-700 mb-1">Venue *</label>
-                <input
-                  type="text"
-                  required
-                  value={newVenue}
-                  onChange={(e) => setNewVenue(e.target.value)}
-                  placeholder="e.g. Main Auditorium / Lab 3"
-                  className="w-full px-3 py-2 border rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block font-medium text-gray-700 mb-1">Description</label>
-                <textarea
-                  rows={3}
-                  value={newDescription}
-                  onChange={(e) => setNewDescription(e.target.value)}
-                  placeholder="Event agenda, guest speakers, eligibility, and prize pools..."
-                  className="w-full px-3 py-2 border rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2 border-t">
+            <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
+              {categories.map((cat) => (
                 <button
-                  type="button"
-                  onClick={() => setIsCreateModalOpen(false)}
-                  className="px-4 py-2 border rounded-xl text-gray-600 hover:bg-gray-50 text-xs font-semibold"
+                  key={cat}
+                  onClick={() => setSelectedCategory(cat)}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                    selectedCategory === cat
+                      ? 'bg-black text-white dark:bg-white dark:text-black shadow-sm'
+                      : 'bg-[var(--bg-card-muted)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
                 >
-                  Cancel
+                  {cat.toUpperCase()}
                 </button>
-                <button
-                  type="submit"
-                  disabled={createMutation.isPending}
-                  className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5"
-                >
-                  {createMutation.isPending ? (
-                    <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Publishing...</>
-                  ) : (
-                    'Publish Event'
-                  )}
-                </button>
-              </div>
-            </form>
+              ))}
+            </div>
           </div>
+
+          {/* Events Grid */}
+          {isLoading ? (
+            <div className="p-12 text-center text-xs text-[var(--text-muted)] bento-card">
+              Loading campus events...
+            </div>
+          ) : filteredEvents.length === 0 ? (
+            <div className="p-12 text-center bento-card space-y-2">
+              <div className="w-12 h-12 mx-auto rounded-2xl bg-[var(--bg-card-muted)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-muted)]">
+                <Calendar className="w-6 h-6" />
+              </div>
+              <p className="text-sm font-semibold text-[var(--text-primary)]">No events match your criteria</p>
+              <p className="text-xs text-[var(--text-secondary)]">Check back soon for new campus festivals and symposiums.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {filteredEvents.map((evt) => (
+                <div
+                  key={evt.id}
+                  className="bento-card p-5 flex flex-col justify-between gap-4 hover:border-[var(--border-strong)] transition-all"
+                >
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="mono-pill text-[10px] uppercase font-bold">{evt.category}</span>
+                      <span className="mono-pill text-[10px] font-mono">{evt.capacity || 100} Seats</span>
+                    </div>
+
+                    <h3 className="text-base font-bold text-[var(--text-primary)] leading-tight">
+                      {evt.title}
+                    </h3>
+                    <p className="text-xs text-[var(--text-secondary)] line-clamp-3 leading-relaxed">
+                      {evt.description}
+                    </p>
+
+                    <div className="space-y-1.5 pt-2 border-t border-[var(--border-subtle)] text-xs text-[var(--text-secondary)]">
+                      <div className="flex items-center gap-1.5 font-mono">
+                        <Calendar className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                        <span>{formatDate(evt.event_date)} · {evt.event_time}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                        <span>{evt.venue}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Users className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                        <span className="text-[11px] text-[var(--text-muted)]">Organized by {evt.organizer}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-2 border-t border-[var(--border-subtle)] gap-2">
+                    {isStudent ? (
+                      <Button
+                        variant={evt.is_registered ? 'secondary' : 'primary'}
+                        size="sm"
+                        onClick={() => toggleRegister(evt)}
+                        leftIcon={evt.is_registered ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> : undefined}
+                        className="w-full"
+                      >
+                        {evt.is_registered ? 'Registered (Cancel)' : 'Register Now'}
+                      </Button>
+                    ) : (
+                      <>
+                        <span className="text-xs text-[var(--text-muted)] font-mono">
+                          {evt.registrations_count || 0} Registered
+                        </span>
+                        {isStaff && (
+                          <Button
+                            variant="danger"
+                            size="sm"
+                            onClick={() => setEventToDelete(evt)}
+                            leftIcon={<Trash2 className="w-3.5 h-3.5" />}
+                          >
+                            Delete
+                          </Button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
+
+      {/* ============================================================
+          TAB 2: RECYCLE BIN
+         ============================================================ */}
+      {activeTab === 'trash' && isStaff && (
+        <RecentlyDeletedView
+          moduleName="Events"
+          items={deletedEvents}
+          onRestore={handleRestoreEvent}
+          onPermanentDelete={handlePermanentDeleteEvent}
+          isLoading={isLoading}
+        />
+      )}
+
+      {/* Create Event Modal */}
+      <Modal
+        isOpen={isCreateModalOpen}
+        onClose={() => setIsCreateModalOpen(false)}
+        title="Sanction & Publish Campus Event"
+        subtitle="Create campus-wide event with registration capacity"
+        maxWidth="lg"
+      >
+        <form onSubmit={handleOpenPublishConfirm} className="space-y-4">
+          <Input
+            label="Event Title"
+            required
+            placeholder="e.g. National Hackathon 2026"
+            value={newTitle}
+            onChange={(e) => setNewTitle(e.target.value)}
+          />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Input
+              label="Category"
+              required
+              placeholder="e.g. Technical, Cultural, Symposium"
+              value={newCategory}
+              onChange={(e) => setNewCategory(e.target.value)}
+            />
+            <Input
+              label="Venue / Auditorium"
+              required
+              placeholder="Main Auditorium, Block C"
+              value={newVenue}
+              onChange={(e) => setNewVenue(e.target.value)}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Input
+              label="Event Date"
+              type="date"
+              required
+              value={newEventDate}
+              onChange={(e) => setNewEventDate(e.target.value)}
+            />
+            <Input
+              label="Event Time"
+              required
+              placeholder="10:00 AM"
+              value={newEventTime}
+              onChange={(e) => setNewEventTime(e.target.value)}
+            />
+            <Input
+              label="Total Capacity"
+              type="number"
+              required
+              value={newCapacity}
+              onChange={(e) => setNewCapacity(e.target.value)}
+            />
+          </div>
+
+          <Input
+            label="Registration Deadline"
+            type="date"
+            value={newDeadline}
+            onChange={(e) => setNewDeadline(e.target.value)}
+          />
+
+          <Textarea
+            label="Description & Agenda"
+            required
+            rows={3}
+            placeholder="Key highlights, problem statements, prizes, and schedule..."
+            value={newDescription}
+            onChange={(e) => setNewDescription(e.target.value)}
+          />
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
+            <Button variant="secondary" size="sm" onClick={() => setIsCreateModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" size="sm">
+              Review & Publish Event
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Confirmation Modal Before Committing Publish */}
+      <ActionConfirmModal
+        isOpen={isConfirmPublishOpen}
+        onClose={() => setIsConfirmPublishOpen(false)}
+        onConfirm={handleCommitCreateEvent}
+        title="Confirm Event Publication"
+        message={`Are you sure you want to publish "${newTitle}"? Once published, it will immediately be visible to all relevant campus students and faculty for registration.`}
+        confirmText="Confirm & Publish"
+        variant="primary"
+        isLoading={isSubmitting}
+      />
+
+      {/* Soft-Delete Confirmation Dialog */}
+      <ActionConfirmModal
+        isOpen={Boolean(eventToDelete)}
+        onClose={() => setEventToDelete(null)}
+        onConfirm={handleSoftDelete}
+        title="Remove Campus Event"
+        message={`Are you sure you want to remove "${eventToDelete?.title}"?`}
+        confirmText="Move to Trash"
+        variant="danger"
+        subtext="You can restore this event at any time from the Recently Deleted tab."
+        isLoading={isSubmitting}
+      />
     </div>
   )
 }

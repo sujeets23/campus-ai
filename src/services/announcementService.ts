@@ -19,6 +19,7 @@ export interface AnnouncementPayload {
   published_at?: string
   expires_at?: string
   attachment_url?: string
+  created_by?: string
 }
 
 const ANNOUNCEMENTS_KEY = 'campusai_announcements_cache'

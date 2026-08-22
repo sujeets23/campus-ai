@@ -24,14 +24,18 @@ const StudentNotifications = lazy(() => import('@/features/student/StudentNotifi
 
 // Faculty Pages
 const FacultyDashboard = lazy(() => import('@/features/faculty/FacultyDashboard').then(m => ({ default: m.FacultyDashboard })))
-const FacultyCourses = lazy(() => import('@/features/faculty/FacultyCourses').then(m => ({ default: m.FacultyCourses })))
+const FacultyClasses = lazy(() => import('@/features/faculty/FacultyClasses').then(m => ({ default: m.FacultyClasses })))
+const FacultyClassDetails = lazy(() => import('@/features/faculty/FacultyClassDetails').then(m => ({ default: m.FacultyClassDetails })))
 const FacultyStudents = lazy(() => import('@/features/faculty/FacultyStudents').then(m => ({ default: m.FacultyStudents })))
-const FacultyAnnouncements = lazy(() => import('@/features/faculty/FacultyAnnouncements').then(m => ({ default: m.FacultyAnnouncements })))
-const FacultyAssignments = lazy(() => import('@/features/faculty/FacultyAssignments').then(m => ({ default: m.FacultyAssignments })))
 const FacultyAttendance = lazy(() => import('@/features/faculty/FacultyAttendance').then(m => ({ default: m.FacultyAttendance })))
-const FacultyResources = lazy(() => import('@/features/faculty/FacultyResources').then(m => ({ default: m.FacultyResources })))
-const FacultyEvents = lazy(() => import('@/features/faculty/FacultyEvents').then(m => ({ default: m.FacultyEvents })))
-const FacultyTools = lazy(() => import('@/features/faculty/FacultyTools').then(m => ({ default: m.FacultyTools })))
+const FacultyAssignments = lazy(() => import('@/features/faculty/FacultyAssignments').then(m => ({ default: m.FacultyAssignments })))
+const FacultyAssessments = lazy(() => import('@/features/faculty/FacultyAssessments').then(m => ({ default: m.FacultyAssessments })))
+const FacultyGradebook = lazy(() => import('@/features/faculty/FacultyGradebook').then(m => ({ default: m.FacultyGradebook })))
+const FacultyMaterials = lazy(() => import('@/features/faculty/FacultyMaterials').then(m => ({ default: m.FacultyMaterials })))
+const FacultyPlanner = lazy(() => import('@/features/faculty/FacultyPlanner').then(m => ({ default: m.FacultyPlanner })))
+const FacultyAnnouncements = lazy(() => import('@/features/faculty/FacultyAnnouncements').then(m => ({ default: m.FacultyAnnouncements })))
+const FacultyTimetable = lazy(() => import('@/features/faculty/FacultyTimetable').then(m => ({ default: m.FacultyTimetable })))
+const FacultyAtRisk = lazy(() => import('@/features/faculty/FacultyAtRisk').then(m => ({ default: m.FacultyAtRisk })))
 const FacultyProfile = lazy(() => import('@/features/faculty/FacultyProfile').then(m => ({ default: m.FacultyProfile })))
 
 // Admin Pages
@@ -39,18 +43,19 @@ const AdminDashboard = lazy(() => import('@/features/admin/AdminDashboard').then
 const UserManagement = lazy(() => import('@/features/admin/UserManagement').then(m => ({ default: m.UserManagement })))
 const StudentManagement = lazy(() => import('@/features/admin/StudentManagement').then(m => ({ default: m.StudentManagement })))
 const FacultyManagement = lazy(() => import('@/features/admin/FacultyManagement').then(m => ({ default: m.FacultyManagement })))
-const DepartmentManagement = lazy(() => import('@/features/admin/DepartmentManagement').then(m => ({ default: m.DepartmentManagement })))
-const CourseManagement = lazy(() => import('@/features/admin/CourseManagement').then(m => ({ default: m.CourseManagement })))
 const AdminAcademics = lazy(() => import('@/features/admin/AdminAcademics').then(m => ({ default: m.AdminAcademics })))
 const AdminAnnouncements = lazy(() => import('@/features/admin/AdminAnnouncements').then(m => ({ default: m.AdminAnnouncements })))
-const AdminEvents = lazy(() => import('@/features/admin/AdminEvents').then(m => ({ default: m.AdminEvents })))
+const AdminAssignments = lazy(() => import('@/features/admin/AdminAssignments').then(m => ({ default: m.AdminAssignments })))
+const AdminAttendance = lazy(() => import('@/features/admin/AdminAttendance').then(m => ({ default: m.AdminAttendance })))
 const AdminPlacements = lazy(() => import('@/features/admin/AdminPlacements').then(m => ({ default: m.AdminPlacements })))
-const AdminReports = lazy(() => import('@/features/admin/AdminReports').then(m => ({ default: m.AdminReports })))
+const AdminEvents = lazy(() => import('@/features/admin/AdminEvents').then(m => ({ default: m.AdminEvents })))
+const AdminAnalytics = lazy(() => import('@/features/admin/AdminAnalytics').then(m => ({ default: m.AdminAnalytics })))
+const AdminAuditLogs = lazy(() => import('@/features/admin/AdminAuditLogs').then(m => ({ default: m.AdminAuditLogs })))
 const SystemSettings = lazy(() => import('@/features/admin/SystemSettings').then(m => ({ default: m.SystemSettings })))
 
 // Placement Officer Pages
 const PlacementDashboard = lazy(() => import('@/features/placement/PlacementDashboard').then(m => ({ default: m.PlacementDashboard })))
-const Companies = lazy(() => import('@/features/placement/Companies').then(m => ({ default: m.Companies })))
+const PlacementNotices = lazy(() => import('@/features/placement/PlacementNotices').then(m => ({ default: m.PlacementNotices })))
 const Jobs = lazy(() => import('@/features/placement/Jobs').then(m => ({ default: m.Jobs })))
 const Applications = lazy(() => import('@/features/placement/Applications').then(m => ({ default: m.Applications })))
 const PlacementDrives = lazy(() => import('@/features/placement/PlacementDrives').then(m => ({ default: m.PlacementDrives })))
@@ -58,11 +63,12 @@ const StudentsDirectory = lazy(() => import('@/features/placement/StudentsDirect
 const ShortlistedCandidates = lazy(() => import('@/features/placement/ShortlistedCandidates').then(m => ({ default: m.ShortlistedCandidates })))
 const SelectedCandidates = lazy(() => import('@/features/placement/SelectedCandidates').then(m => ({ default: m.SelectedCandidates })))
 const PlacementReports = lazy(() => import('@/features/placement/PlacementReports').then(m => ({ default: m.PlacementReports })))
+const PlacementProfile = lazy(() => import('@/features/placement/PlacementProfile').then(m => ({ default: m.PlacementProfile })))
 
 function PageLoader() {
   return (
     <div className="flex items-center justify-center h-full py-24">
-      <div className="w-8 h-8 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+      <div className="w-8 h-8 border-2 border-[var(--text-primary)] border-t-transparent rounded-full animate-spin" />
     </div>
   )
 }
@@ -110,15 +116,20 @@ export function AppRouter() {
           <Route path="/faculty" element={<FacultyLayout />}>
             <Route index element={<Navigate to="/faculty/dashboard" replace />} />
             <Route path="dashboard" element={<Suspense fallback={<PageLoader />}><FacultyDashboard /></Suspense>} />
-            <Route path="courses" element={<Suspense fallback={<PageLoader />}><FacultyCourses /></Suspense>} />
+            <Route path="classes" element={<Suspense fallback={<PageLoader />}><FacultyClasses /></Suspense>} />
+            <Route path="classes/:id" element={<Suspense fallback={<PageLoader />}><FacultyClassDetails /></Suspense>} />
             <Route path="students" element={<Suspense fallback={<PageLoader />}><FacultyStudents /></Suspense>} />
-            <Route path="announcements" element={<Suspense fallback={<PageLoader />}><FacultyAnnouncements /></Suspense>} />
-            <Route path="assignments" element={<Suspense fallback={<PageLoader />}><FacultyAssignments /></Suspense>} />
             <Route path="attendance" element={<Suspense fallback={<PageLoader />}><FacultyAttendance /></Suspense>} />
-            <Route path="resources" element={<Suspense fallback={<PageLoader />}><FacultyResources /></Suspense>} />
-            <Route path="events" element={<Suspense fallback={<PageLoader />}><FacultyEvents /></Suspense>} />
-            <Route path="tools" element={<Suspense fallback={<PageLoader />}><FacultyTools /></Suspense>} />
+            <Route path="assignments" element={<Suspense fallback={<PageLoader />}><FacultyAssignments /></Suspense>} />
+            <Route path="assessments" element={<Suspense fallback={<PageLoader />}><FacultyAssessments /></Suspense>} />
+            <Route path="gradebook" element={<Suspense fallback={<PageLoader />}><FacultyGradebook /></Suspense>} />
+            <Route path="materials" element={<Suspense fallback={<PageLoader />}><FacultyMaterials /></Suspense>} />
+            <Route path="planner" element={<Suspense fallback={<PageLoader />}><FacultyPlanner /></Suspense>} />
+            <Route path="announcements" element={<Suspense fallback={<PageLoader />}><FacultyAnnouncements /></Suspense>} />
+            <Route path="timetable" element={<Suspense fallback={<PageLoader />}><FacultyTimetable /></Suspense>} />
+            <Route path="at-risk" element={<Suspense fallback={<PageLoader />}><FacultyAtRisk /></Suspense>} />
             <Route path="profile" element={<Suspense fallback={<PageLoader />}><FacultyProfile /></Suspense>} />
+            <Route path="settings" element={<Suspense fallback={<PageLoader />}><FacultyProfile /></Suspense>} />
           </Route>
         </Route>
 
@@ -130,13 +141,14 @@ export function AppRouter() {
             <Route path="users" element={<Suspense fallback={<PageLoader />}><UserManagement /></Suspense>} />
             <Route path="students" element={<Suspense fallback={<PageLoader />}><StudentManagement /></Suspense>} />
             <Route path="faculty" element={<Suspense fallback={<PageLoader />}><FacultyManagement /></Suspense>} />
-            <Route path="departments" element={<Suspense fallback={<PageLoader />}><DepartmentManagement /></Suspense>} />
-            <Route path="courses" element={<Suspense fallback={<PageLoader />}><CourseManagement /></Suspense>} />
             <Route path="academics" element={<Suspense fallback={<PageLoader />}><AdminAcademics /></Suspense>} />
             <Route path="announcements" element={<Suspense fallback={<PageLoader />}><AdminAnnouncements /></Suspense>} />
-            <Route path="events" element={<Suspense fallback={<PageLoader />}><AdminEvents /></Suspense>} />
+            <Route path="assignments" element={<Suspense fallback={<PageLoader />}><AdminAssignments /></Suspense>} />
+            <Route path="attendance" element={<Suspense fallback={<PageLoader />}><AdminAttendance /></Suspense>} />
             <Route path="placements" element={<Suspense fallback={<PageLoader />}><AdminPlacements /></Suspense>} />
-            <Route path="reports" element={<Suspense fallback={<PageLoader />}><AdminReports /></Suspense>} />
+            <Route path="events" element={<Suspense fallback={<PageLoader />}><AdminEvents /></Suspense>} />
+            <Route path="analytics" element={<Suspense fallback={<PageLoader />}><AdminAnalytics /></Suspense>} />
+            <Route path="audit-logs" element={<Suspense fallback={<PageLoader />}><AdminAuditLogs /></Suspense>} />
             <Route path="settings" element={<Suspense fallback={<PageLoader />}><SystemSettings /></Suspense>} />
           </Route>
         </Route>
@@ -146,7 +158,9 @@ export function AppRouter() {
           <Route path="/placement" element={<PlacementLayout />}>
             <Route index element={<Navigate to="/placement/dashboard" replace />} />
             <Route path="dashboard" element={<Suspense fallback={<PageLoader />}><PlacementDashboard /></Suspense>} />
-            <Route path="companies" element={<Suspense fallback={<PageLoader />}><Companies /></Suspense>} />
+            <Route path="notices" element={<Suspense fallback={<PageLoader />}><PlacementNotices /></Suspense>} />
+            <Route path="announcements" element={<Suspense fallback={<PageLoader />}><PlacementNotices /></Suspense>} />
+            <Route path="broadcast-notice" element={<Suspense fallback={<PageLoader />}><PlacementNotices /></Suspense>} />
             <Route path="jobs" element={<Suspense fallback={<PageLoader />}><Jobs /></Suspense>} />
             <Route path="applications" element={<Suspense fallback={<PageLoader />}><Applications /></Suspense>} />
             <Route path="drives" element={<Suspense fallback={<PageLoader />}><PlacementDrives /></Suspense>} />
@@ -154,11 +168,12 @@ export function AppRouter() {
             <Route path="shortlisted" element={<Suspense fallback={<PageLoader />}><ShortlistedCandidates /></Suspense>} />
             <Route path="selected" element={<Suspense fallback={<PageLoader />}><SelectedCandidates /></Suspense>} />
             <Route path="reports" element={<Suspense fallback={<PageLoader />}><PlacementReports /></Suspense>} />
+            <Route path="profile" element={<Suspense fallback={<PageLoader />}><PlacementProfile /></Suspense>} />
           </Route>
         </Route>
 
-        {/* Catch-all */}
-        <Route path="*" element={<RootRedirect />} />
+        {/* Fallback wildcard */}
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   )

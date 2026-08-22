@@ -2,75 +2,110 @@ import { useState } from 'react'
 import { Briefcase, Building2, TrendingUp, Award, Users, CheckCircle2 } from 'lucide-react'
 import { MOCK_PLACEMENTS, MOCK_COMPANIES, MOCK_PLACEMENT_APPLICATIONS } from '@/lib/mockData'
 import { formatDate } from '@/lib/utils'
+import { Card } from '@/components/ui/Card'
+import { DataTable, type Column } from '@/components/ui/DataTable'
+import { Badge } from '@/components/ui/Badge'
+import type { Placement } from '@/types'
 
 export function AdminPlacements() {
   const totalOffers = 48
-  const avgPackage = '8.4 LPA'
+  const avgPackage = '14.8 LPA'
   const highestPackage = '24.0 LPA'
   const placementRate = '92.4%'
 
+  const columns: Column<Placement>[] = [
+    {
+      key: 'role',
+      header: 'Role & Recruiter',
+      sortable: true,
+      render: (job) => (
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-xl bg-[var(--bg-card-muted)] text-[var(--text-primary)] flex items-center justify-center font-bold text-xs border border-[var(--border-subtle)] flex-shrink-0">
+            <Building2 className="w-4 h-4" />
+          </div>
+          <div>
+            <div className="font-bold text-[var(--text-primary)]">{job.role || job.title}</div>
+            <div className="text-[11px] text-[var(--text-secondary)]">{job.company?.name} · {job.location}</div>
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'package_lpa',
+      header: 'Compensation (CTC)',
+      sortable: true,
+      render: (job) => (
+        <span className="mono-pill text-xs font-mono font-bold">
+          {job.package_lpa ? `${job.package_lpa} LPA` : (job as any).package_ctc}
+        </span>
+      ),
+    },
+    {
+      key: 'eligibility',
+      header: 'Eligibility Criteria',
+      render: (job) => (
+        <span className="text-xs text-[var(--text-secondary)]">
+          Min {job.eligibility_criteria?.min_cgpa || 6.5} CGPA · Max {job.eligibility_criteria?.max_backlogs || 0} Backlogs
+        </span>
+      ),
+    },
+    {
+      key: 'application_deadline',
+      header: 'Application Deadline',
+      sortable: true,
+      render: (job) => (
+        <span className="font-mono text-xs text-[var(--text-muted)]">
+          {formatDate(job.application_deadline || (job as any).deadline || new Date().toISOString())}
+        </span>
+      ),
+    },
+  ]
+
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
+    <div className="space-y-6 text-left animate-in fade-in duration-200">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Institutional Placement Overview</h1>
-        <p className="text-xs text-slate-500 mt-1">High-level audits, recruiter affiliations, package statistics, and recruitment metrics</p>
+        <h1 className="text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
+          Institutional Placement Metrics & Recruiter Oversight
+        </h1>
+        <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+          Audits, recruiter affiliations, package statistics, and corporate engagement metrics.
+        </p>
       </div>
 
       {/* Stats Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm space-y-1">
-          <span className="text-xs font-semibold text-slate-500">Placement Rate</span>
-          <p className="text-2xl font-bold text-emerald-600">{placementRate}</p>
-          <p className="text-[11px] text-slate-400">Class of 2024</p>
-        </div>
+        <Card hover className="space-y-1">
+          <span className="text-xs font-semibold text-[var(--text-secondary)]">Placement Conversion</span>
+          <p className="text-2xl font-bold text-[var(--text-primary)] font-mono tracking-tight">{placementRate}</p>
+          <p className="text-[11px] text-[var(--text-muted)] font-mono">Class of 2026</p>
+        </Card>
 
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm space-y-1">
-          <span className="text-xs font-semibold text-slate-500">Average CTC</span>
-          <p className="text-2xl font-bold text-slate-900">{avgPackage}</p>
-          <p className="text-[11px] text-emerald-600">+12% vs last year</p>
-        </div>
+        <Card hover className="space-y-1">
+          <span className="text-xs font-semibold text-[var(--text-secondary)]">Average CTC</span>
+          <p className="text-2xl font-bold text-[var(--text-primary)] font-mono tracking-tight">{avgPackage}</p>
+          <p className="text-[11px] text-[var(--text-secondary)] font-mono font-semibold">+18% YoY growth</p>
+        </Card>
 
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm space-y-1">
-          <span className="text-xs font-semibold text-slate-500">Highest Package</span>
-          <p className="text-2xl font-bold text-purple-700">{highestPackage}</p>
-          <p className="text-[11px] text-slate-400">Product Engineering</p>
-        </div>
+        <Card hover className="space-y-1">
+          <span className="text-xs font-semibold text-[var(--text-secondary)]">Highest Package</span>
+          <p className="text-2xl font-bold text-[var(--text-primary)] font-mono tracking-tight">{highestPackage}</p>
+          <p className="text-[11px] text-[var(--text-muted)] font-mono">Amazon SDE Role</p>
+        </Card>
 
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm space-y-1">
-          <span className="text-xs font-semibold text-slate-500">Total Offers</span>
-          <p className="text-2xl font-bold text-slate-900">{totalOffers}</p>
-          <p className="text-[11px] text-slate-400">32 Recruiter Drives</p>
-        </div>
+        <Card hover className="space-y-1">
+          <span className="text-xs font-semibold text-[var(--text-secondary)]">Total Offers</span>
+          <p className="text-2xl font-bold text-[var(--text-primary)] font-mono tracking-tight">{totalOffers}</p>
+          <p className="text-[11px] text-[var(--text-muted)] font-mono">Across 12 drives</p>
+        </Card>
       </div>
 
       {/* Recruiter & Job Opportunities Audit */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-        <div className="p-4 border-b border-slate-100 font-bold text-sm text-slate-800">
-          Partner Recruiters & Ongoing Drives
-        </div>
-        <div className="divide-y divide-slate-100">
-          {MOCK_PLACEMENTS.map((job) => (
-            <div key={job.id} className="p-4 flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center font-bold text-sm border border-purple-100">
-                  <Building2 className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-xs font-bold text-slate-900">{job.title}</h3>
-                  <p className="text-[11px] text-slate-500">{job.company?.name} • {job.location}</p>
-                </div>
-              </div>
-
-              <div className="text-right">
-                <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg">
-                  {job.package_ctc}
-                </span>
-                <span className="text-[10px] text-slate-400 block mt-1">Deadline: {formatDate(job.deadline || job.application_deadline || new Date().toISOString())}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+      <DataTable
+        columns={columns}
+        data={MOCK_PLACEMENTS}
+        searchKey="role"
+        searchPlaceholder="Search placement drives..."
+      />
     </div>
   )
 }

@@ -1,209 +1,340 @@
-import { useState } from 'react'
-import { ClipboardList, Plus, Calendar, Clock, CheckCircle2, User, FileText, X } from 'lucide-react'
-import { MOCK_ASSIGNMENTS, MOCK_SUBJECTS } from '@/lib/mockData'
-import { formatDate } from '@/lib/utils'
+import { useState, useEffect } from 'react'
+import {
+  FileCheck, Plus, Calendar, Download, Eye,
+  CheckCircle2, Clock, Trash2, Award
+} from 'lucide-react'
+import { useAuth } from '@/features/auth/AuthContext'
+import { assignmentService } from '@/services/assignmentService'
+import { facultyService } from '@/services/facultyService'
+import { Button } from '@/components/ui/Button'
+import { Input } from '@/components/ui/Input'
+import { Textarea } from '@/components/ui/Textarea'
+import { Select } from '@/components/ui/Select'
+import { Modal } from '@/components/ui/Modal'
+import { DataTable, type Column } from '@/components/ui/DataTable'
+import { Badge } from '@/components/ui/Badge'
+import { useToast } from '@/components/ui/Toast'
+import type { Assignment, AssignmentSubmission, FacultyClass } from '@/types'
 
 export function FacultyAssignments() {
-  const [assignments, setAssignments] = useState(MOCK_ASSIGNMENTS)
-  const [showCreateModal, setShowCreateModal] = useState(false)
-  const [title, setTitle] = useState('')
-  const [subjectId, setSubjectId] = useState(MOCK_SUBJECTS[0]?.id ?? 'sub-1')
-  const [section, setSection] = useState('A')
-  const [dueDate, setDueDate] = useState('')
-  const [maxMarks, setMaxMarks] = useState('20')
-  const [description, setDescription] = useState('')
-  const [successMsg, setSuccessMsg] = useState<string | null>(null)
+  const { user } = useAuth()
+  const facultyId = user?.faculty?.id || 'fac-1'
+  const toast = useToast()
 
-  const handleCreate = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!title || !description) return
+  const [assignments, setAssignments] = useState<Assignment[]>([])
+  const [classes, setClasses] = useState<FacultyClass[]>([])
+  const [isLoading, setIsLoading] = useState(true)
 
-    const newAssign = {
-      id: `assign-${Date.now()}`,
-      title,
-      subject_id: subjectId,
-      faculty_id: 'faculty-1',
-      section,
-      description,
-      due_date: dueDate || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-      max_marks: parseInt(maxMarks) || 20,
-      subject: MOCK_SUBJECTS.find(s => s.id === subjectId),
-      created_at: new Date().toISOString(),
-      is_submitted: false
+  // Submissions Modal
+  const [selectedAssignment, setSelectedAssignment] = useState<Assignment | null>(null)
+  const [submissions, setSubmissions] = useState<AssignmentSubmission[]>([])
+  const [gradingModalSub, setGradingModalSub] = useState<AssignmentSubmission | null>(null)
+  const [gradeMarks, setGradeMarks] = useState<number>(0)
+  const [gradeFeedback, setGradeFeedback] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
+
+  // Create Assignment Modal
+  const [createModalOpen, setCreateModalOpen] = useState(false)
+  const [formData, setFormData] = useState({
+    title: '',
+    description: '',
+    subject_id: 'sub-1',
+    max_marks: 50,
+    due_date: '',
+    attachment_url: '',
+  })
+
+  const loadData = async () => {
+    setIsLoading(true)
+    try {
+      const [assigns, cls] = await Promise.all([
+        assignmentService.getAssignments(),
+        facultyService.getMyClasses(facultyId),
+      ])
+      setAssignments(assigns)
+      setClasses(cls)
+    } finally {
+      setIsLoading(false)
     }
-
-    setAssignments([newAssign, ...assignments])
-    setShowCreateModal(false)
-    setTitle('')
-    setDescription('')
-    setSuccessMsg('New assignment successfully published to student portal!')
-    setTimeout(() => setSuccessMsg(null), 4000)
   }
 
+  useEffect(() => {
+    loadData()
+  }, [])
+
+  const handleOpenSubmissions = async (assignment: Assignment) => {
+    setSelectedAssignment(assignment)
+    try {
+      const subs = await assignmentService.getAllSubmissions(assignment.id)
+      setSubmissions(subs)
+    } catch {
+      setSubmissions([])
+    }
+  }
+
+  const handleSaveGrade = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!gradingModalSub) return
+
+    setIsSubmitting(true)
+    try {
+      await assignmentService.gradeSubmission(gradingModalSub.id, gradeMarks, gradeFeedback)
+      toast.success('Grade Submitted', `Scored ${gradeMarks} points.`)
+      setGradingModalSub(null)
+      if (selectedAssignment) {
+        const subs = await assignmentService.getAllSubmissions(selectedAssignment.id)
+        setSubmissions(subs)
+      }
+    } catch (err: any) {
+      toast.error('Failed to submit grade', err.message)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleCreateAssignment = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setIsSubmitting(true)
+    try {
+      await assignmentService.createAssignment({
+        ...formData,
+        faculty_id: facultyId,
+        due_date: formData.due_date || new Date(Date.now() + 1000 * 60 * 60 * 24 * 7).toISOString(),
+      })
+      toast.success('Assignment Published', `"${formData.title}" created.`)
+      setCreateModalOpen(false)
+      setFormData({
+        title: '',
+        description: '',
+        subject_id: 'sub-1',
+        max_marks: 50,
+        due_date: '',
+        attachment_url: '',
+      })
+      await loadData()
+    } catch (err: any) {
+      toast.error('Failed to create assignment', err.message)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const columns: Column<Assignment>[] = [
+    {
+      key: 'title',
+      header: 'Assignment Title & Subject',
+      sortable: true,
+      render: (r) => (
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <span className="mono-pill text-[10px] font-bold">{r.subject?.code || 'CS601'}</span>
+            <span className="font-bold text-[var(--text-primary)]">{r.title}</span>
+          </div>
+          <p className="text-xs text-[var(--text-secondary)] line-clamp-1">{r.description}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'max_marks',
+      header: 'Max Score',
+      render: (r) => <span className="font-mono text-xs font-bold">{r.max_marks} Pts</span>,
+    },
+    {
+      key: 'due_date',
+      header: 'Deadline',
+      sortable: true,
+      render: (r) => (
+        <span className="font-mono text-xs text-[var(--text-muted)]">
+          {new Date(r.due_date).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}
+        </span>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Submissions',
+      className: 'text-right',
+      render: (r) => (
+        <Button size="sm" variant="secondary" onClick={() => handleOpenSubmissions(r)}>
+          View Submissions
+        </Button>
+      ),
+    },
+  ]
+
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-6 text-left animate-in fade-in duration-200">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Assignments & Submissions</h1>
-          <p className="text-xs text-slate-500 mt-1">Create course deliverables, review submissions, and enter evaluation marks</p>
+          <h1 className="text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
+            Course Assignments & Deliverables
+          </h1>
+          <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+            Create deliverables for your assigned classes, inspect student turn-ins, and record grades.
+          </p>
         </div>
-
-        <button
-          onClick={() => setShowCreateModal(true)}
-          className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-emerald-600/20"
-        >
-          <Plus className="w-4 h-4" />
-          + Create Assignment
-        </button>
+        <Button size="sm" onClick={() => setCreateModalOpen(true)} leftIcon={<Plus className="w-3.5 h-3.5" />}>
+          New Assignment
+        </Button>
       </div>
 
-      {successMsg && (
-        <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl text-xs font-semibold flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-          {successMsg}
-        </div>
-      )}
+      <DataTable
+        columns={columns}
+        data={assignments}
+        searchKey="title"
+        searchPlaceholder="Search assignment title..."
+        isLoading={isLoading}
+      />
 
-      {/* Grid of assignments */}
-      <div className="grid md:grid-cols-2 gap-4">
-        {assignments.map((item) => (
-          <div key={item.id} className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm space-y-4 flex flex-col justify-between hover:shadow-md transition-all">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-lg bg-emerald-50 text-emerald-700">
-                  {item.subject?.name} • Sec {item.section}
-                </span>
-                <span className="text-xs font-bold text-slate-700 bg-slate-100 px-2.5 py-0.5 rounded-lg">
-                  {item.max_marks} Marks
-                </span>
-              </div>
+      {/* SUBMISSIONS LIST MODAL */}
+      <Modal
+        isOpen={!!selectedAssignment}
+        onClose={() => setSelectedAssignment(null)}
+        title={`Submissions: ${selectedAssignment?.title}`}
+        subtitle={`Max Marks: ${selectedAssignment?.max_marks} Pts · Due: ${selectedAssignment ? new Date(selectedAssignment.due_date).toLocaleDateString() : ''}`}
+        maxWidth="3xl"
+      >
+        <div className="space-y-4">
+          <div className="divide-y divide-[var(--border-subtle)] max-h-96 overflow-y-auto no-scrollbar">
+            {submissions.length === 0 ? (
+              <div className="py-8 text-center text-xs text-[var(--text-muted)]">No student submissions turned in yet.</div>
+            ) : (
+              submissions.map((sub) => (
+                <div key={sub.id} className="py-3 flex items-center justify-between gap-3 text-xs">
+                  <div>
+                    <div className="font-bold text-[var(--text-primary)]">{sub.student?.profile?.name || 'Firdaus Khan'}</div>
+                    <div className="text-[10px] text-[var(--text-muted)] font-mono">
+                      Roll: {sub.student?.roll_no || 'CS2022001'} · Submitted {new Date(sub.submitted_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </div>
+                  </div>
 
-              <h3 className="text-base font-bold text-slate-900">{item.title}</h3>
-              <p className="text-xs text-slate-600 line-clamp-3 leading-relaxed">{item.description}</p>
-            </div>
+                  <div className="flex items-center gap-2">
+                    {sub.status === 'graded' ? (
+                      <span className="mono-pill text-xs font-mono font-bold text-emerald-500">
+                        {sub.marks} / {selectedAssignment?.max_marks} Pts
+                      </span>
+                    ) : (
+                      <Badge variant="outline">PENDING REVIEW</Badge>
+                    )}
 
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-              <div className="text-xs text-slate-500">
-                <span>Due Date: <strong>{formatDate(item.due_date)}</strong></span>
-                <span className="text-emerald-700 font-semibold block text-[11px]">42 / 56 Submissions Received</span>
-              </div>
-
-              <button className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-all">
-                Grade Submissions
-              </button>
-            </div>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setGradingModalSub(sub)
+                        setGradeMarks(sub.marks || 0)
+                        setGradeFeedback(sub.feedback || '')
+                      }}
+                    >
+                      Grade
+                    </Button>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
-        ))}
-      </div>
-
-      {/* Create Modal */}
-      {showCreateModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-5 shadow-2xl border border-slate-100">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">Create New Course Assignment</h3>
-              <button onClick={() => setShowCreateModal(false)} className="p-1 rounded-lg text-slate-400 hover:text-slate-600">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreate} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Assignment Title</label>
-                <input
-                  type="text"
-                  required
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g. Implementation of B-Tree Indexing in C++"
-                  className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Subject</label>
-                  <select
-                    value={subjectId}
-                    onChange={(e) => setSubjectId(e.target.value)}
-                    className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                  >
-                    {MOCK_SUBJECTS.map(s => (
-                      <option key={s.id} value={s.id}>{s.name} ({s.code})</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Target Section</label>
-                  <select
-                    value={section}
-                    onChange={(e) => setSection(e.target.value)}
-                    className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                  >
-                    <option value="A">Section A</option>
-                    <option value="B">Section B</option>
-                    <option value="Both">Both A & B</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Due Date</label>
-                  <input
-                    type="date"
-                    required
-                    value={dueDate}
-                    onChange={(e) => setDueDate(e.target.value)}
-                    className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Maximum Marks</label>
-                  <input
-                    type="number"
-                    required
-                    value={maxMarks}
-                    onChange={(e) => setMaxMarks(e.target.value)}
-                    className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Instructions & Requirements</label>
-                <textarea
-                  rows={4}
-                  required
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Detail out the problem statements, submission format, and grading rubric..."
-                  className="w-full p-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowCreateModal(false)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-md shadow-emerald-600/20"
-                >
-                  Create & Publish
-                </button>
-              </div>
-            </form>
+          <div className="flex justify-end pt-3 border-t border-[var(--border-subtle)]">
+            <Button variant="secondary" size="sm" onClick={() => setSelectedAssignment(null)}>
+              Close
+            </Button>
           </div>
         </div>
-      )}
+      </Modal>
+
+      {/* GRADING MODAL */}
+      <Modal
+        isOpen={!!gradingModalSub}
+        onClose={() => setGradingModalSub(null)}
+        title={`Grade Submission: ${gradingModalSub?.student?.profile?.name || 'Student'}`}
+        subtitle={`Max Marks: ${selectedAssignment?.max_marks} Pts`}
+        maxWidth="md"
+      >
+        <form onSubmit={handleSaveGrade} className="space-y-4">
+          <Input
+            label={`Score / Points (0 - ${selectedAssignment?.max_marks})`}
+            type="number"
+            required
+            max={selectedAssignment?.max_marks}
+            value={gradeMarks}
+            onChange={(e) => setGradeMarks(parseFloat(e.target.value) || 0)}
+          />
+          <Textarea
+            label="Faculty Feedback & Assessment Notes"
+            rows={3}
+            placeholder="Feedback on solution quality, test cases, and code structure..."
+            value={gradeFeedback}
+            onChange={(e) => setGradeFeedback(e.target.value)}
+          />
+          <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
+            <Button variant="secondary" size="sm" onClick={() => setGradingModalSub(null)}>
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" isLoading={isSubmitting}>
+              Save Grade
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* CREATE ASSIGNMENT MODAL */}
+      <Modal
+        isOpen={createModalOpen}
+        onClose={() => setCreateModalOpen(false)}
+        title="Create Course Assignment"
+        subtitle="Publish deliverable to assigned section"
+        maxWidth="lg"
+      >
+        <form onSubmit={handleCreateAssignment} className="space-y-4">
+          <Input
+            label="Assignment Title"
+            required
+            placeholder="e.g. Distributed Key-Value Store Implementation"
+            value={formData.title}
+            onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+          />
+          <div className="grid grid-cols-2 gap-3">
+            <Select
+              label="Assigned Class"
+              value={formData.subject_id}
+              onChange={(e) => setFormData({ ...formData, subject_id: e.target.value })}
+            >
+              {classes.map((c) => (
+                <option key={c.id} value={c.subject_id}>
+                  {c.subject_code}: {c.subject_name}
+                </option>
+              ))}
+            </Select>
+            <Input
+              label="Max Marks"
+              type="number"
+              required
+              value={formData.max_marks}
+              onChange={(e) => setFormData({ ...formData, max_marks: parseInt(e.target.value) || 50 })}
+            />
+          </div>
+          <Input
+            label="Due Date"
+            type="date"
+            required
+            value={formData.due_date}
+            onChange={(e) => setFormData({ ...formData, due_date: e.target.value })}
+          />
+          <Textarea
+            label="Assignment Description & Problem Statement"
+            required
+            rows={4}
+            value={formData.description}
+            onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+          />
+          <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
+            <Button variant="secondary" size="sm" onClick={() => setCreateModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" isLoading={isSubmitting}>
+              Publish Assignment
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   )
 }

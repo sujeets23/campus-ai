@@ -8,7 +8,7 @@ export function StudentAnnouncements() {
   const [selectedCategory, setSelectedCategory] = useState<string>('all')
   const [announcements, setAnnouncements] = useState(MOCK_ANNOUNCEMENTS)
 
-  const categories = ['all', 'academic', 'placement', 'event', 'urgent', 'general']
+  const categories = ['all', 'academic', 'examination', 'placement', 'emergency', 'general']
 
   const filtered = announcements.filter((item) => {
     const matchCat = selectedCategory === 'all' || item.category === selectedCategory
@@ -21,25 +21,23 @@ export function StudentAnnouncements() {
   }
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
+    <div className="space-y-6 max-w-6xl mx-auto pb-12">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Campus Announcements</h1>
-          <p className="text-xs text-slate-500 mt-1">Official circulars, departmental updates, and academic notifications</p>
-        </div>
+      <div>
+        <h1 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight">Institutional Circulars & Notices</h1>
+        <p className="text-xs text-[var(--text-secondary)] mt-1">Official circulars, examination timetables, departmental updates, and urgent alerts</p>
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col md:flex-row gap-3 items-center justify-between">
+      <div className="bento-card p-4 flex flex-col md:flex-row gap-3 items-center justify-between">
         <div className="relative w-full md:w-80">
-          <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+          <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
           <input
             type="text"
             placeholder="Search circulars..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+            className="w-full pl-9 pr-4 py-2 text-xs bg-[var(--bg-canvas)] border border-[var(--border-strong)] rounded-xl focus:outline-none focus:border-[var(--text-primary)] text-[var(--text-primary)]"
           />
         </div>
 
@@ -49,10 +47,10 @@ export function StudentAnnouncements() {
             <button
               key={cat}
               onClick={() => setSelectedCategory(cat)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold capitalize transition-all ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold capitalize transition-all cursor-pointer ${
                 selectedCategory === cat
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                  ? 'bg-black text-white dark:bg-white dark:text-black font-bold shadow-sm'
+                  : 'bg-[var(--bg-card-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)]'
               }`}
             >
               {cat}
@@ -64,7 +62,7 @@ export function StudentAnnouncements() {
       {/* Announcements List */}
       <div className="space-y-3">
         {filtered.length === 0 ? (
-          <div className="bg-white p-12 rounded-2xl border border-slate-200/80 text-center text-slate-400 text-xs">
+          <div className="bento-card p-12 text-center text-[var(--text-muted)] text-xs">
             No announcements found matching your criteria.
           </div>
         ) : (
@@ -72,49 +70,34 @@ export function StudentAnnouncements() {
             <div
               key={item.id}
               onClick={() => markAsRead(item.id)}
-              className={`bg-white p-5 rounded-2xl border transition-all duration-200 space-y-3 hover:shadow-sm cursor-pointer ${
-                item.priority === 'urgent'
-                  ? 'border-rose-200 bg-rose-50/20'
-                  : item.is_pinned
-                  ? 'border-indigo-200 bg-indigo-50/15'
-                  : 'border-slate-200/80'
-              }`}
+              className="bento-card p-5 sm:p-6 space-y-3 cursor-pointer hover:border-[var(--border-strong)] transition-all"
             >
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-center gap-2">
-                  {item.is_pinned && (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-700">
-                      <Pin className="w-2.5 h-2.5" /> Pinned
-                    </span>
-                  )}
-                  <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-md ${
-                    item.priority === 'urgent'
-                      ? 'bg-rose-100 text-rose-700'
-                      : 'bg-slate-100 text-slate-700'
-                  }`}>
+                  <span className="mono-pill text-[10px]">
                     {item.category}
                   </span>
                   {!item.is_read && (
-                    <span className="w-2 h-2 rounded-full bg-indigo-600" title="Unread" />
+                    <span className="w-2 h-2 rounded-full bg-[var(--text-primary)]" title="Unread" />
                   )}
                 </div>
 
-                <div className="flex items-center gap-2 text-slate-400 text-[11px]">
+                <div className="flex items-center gap-1.5 text-[var(--text-muted)] text-[11px] font-mono">
                   <Calendar className="w-3.5 h-3.5" />
-                  <span>{formatDate(item.created_at || item.published_at || new Date().toISOString())}</span>
+                  <span>{formatDate(item.published_at || item.created_at || new Date().toISOString())}</span>
                 </div>
               </div>
 
               <div>
-                <h3 className="text-sm font-bold text-slate-900 leading-snug">{item.title}</h3>
-                <p className="text-xs text-slate-600 mt-2 leading-relaxed whitespace-pre-line">{item.content}</p>
+                <h3 className="text-sm font-bold text-[var(--text-primary)] leading-snug">{item.title}</h3>
+                <p className="text-xs text-[var(--text-secondary)] mt-2 leading-relaxed whitespace-pre-line">{item.content}</p>
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px] text-slate-400">
-                <span>Published by: <strong className="text-slate-600">{item.author?.name ?? 'Dean of Academic Affairs'}</strong></span>
+              <div className="flex items-center justify-between pt-3 border-t border-[var(--border-subtle)] text-[11px] text-[var(--text-muted)]">
+                <span>Issued by: <strong className="text-[var(--text-primary)]">{item.author?.name ?? 'Principal Administrator'}</strong></span>
                 {item.is_read && (
-                  <span className="inline-flex items-center gap-1 text-emerald-600 font-medium text-[10px]">
-                    <CheckCircle2 className="w-3 h-3" /> Read
+                  <span className="inline-flex items-center gap-1 text-[var(--text-muted)] font-medium text-[10px] font-mono">
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Viewed
                   </span>
                 )}
               </div>

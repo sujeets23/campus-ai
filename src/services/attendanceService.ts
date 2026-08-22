@@ -1,13 +1,24 @@
 import { supabase, isSupabaseConfigured } from '@/lib/supabase'
+import { auditService } from './auditService'
 import { MOCK_ATTENDANCE, MOCK_SUBJECTS } from '@/lib/mockData'
 import { getAttendanceStatus } from '@/lib/utils'
 import type { AttendanceRecord, AttendanceSummary } from '@/types'
 
+export interface AttendanceSession {
+  id: string
+  subject_id: string
+  faculty_id: string
+  section: string
+  date: string
+  period?: number
+  total_students?: number
+  present_count?: number
+  created_at: string
+  subject?: any
+  faculty?: any
+}
+
 export const attendanceService = {
-  /**
-   * Fetches full attendance summary for a student.
-   * Leverages PostgreSQL RPC `get_student_attendance` when connected to Supabase.
-   */
   async getStudentAttendanceSummary(studentId: string): Promise<AttendanceSummary> {
     if (!isSupabaseConfigured()) {
       return attendanceService.calculateMockSummary(studentId)
@@ -42,9 +53,6 @@ export const attendanceService = {
     }
   },
 
-  /**
-   * Fetches granular day-by-day attendance history records
-   */
   async getStudentAttendanceRecords(studentId: string): Promise<AttendanceRecord[]> {
     if (!isSupabaseConfigured()) {
       return MOCK_ATTENDANCE.filter((a) => a.student_id === studentId)
@@ -83,7 +91,27 @@ export const attendanceService = {
   },
 
   /**
-   * Faculty marks attendance for a class
+   * Check for duplicate session for same class + subject + date
+   */
+  async checkSessionExists(subjectId: string, section: string, date: string): Promise<boolean> {
+    if (!isSupabaseConfigured()) return false
+
+    try {
+      const { data } = await (supabase.from('attendance') as any)
+        .select('id')
+        .eq('subject_id', subjectId)
+        .eq('section', section)
+        .eq('date', date)
+        .limit(1)
+
+      return Array.isArray(data) && data.length > 0
+    } catch {
+      return false
+    }
+  },
+
+  /**
+   * Faculty marks attendance session with duplicate prevention & audit logging
    */
   async markAttendance(
     subjectId: string,
@@ -91,33 +119,129 @@ export const attendanceService = {
     date: string,
     section: string,
     records: { student_id: string; status: 'present' | 'absent' | 'late' | 'excused' }[]
-  ): Promise<boolean> {
-    if (!isSupabaseConfigured()) return true
+  ): Promise<{ success: boolean; message?: string }> {
+    if (!isSupabaseConfigured()) {
+      await auditService.log('ATTENDANCE_MARKED', 'attendance', undefined, {
+        subject_id: subjectId,
+        section,
+        date,
+        total: records.length,
+        present: records.filter((r) => r.status === 'present').length,
+      })
+      return { success: true }
+    }
 
     try {
-      const { data: attSession, error: sessErr } = await (supabase
-        .from('attendance') as any)
-        .insert({
-          subject_id: subjectId,
-          faculty_id: facultyId,
-          date,
-          section,
-        })
-        .select()
-        .single()
+      // Check existing session
+      const { data: existing } = await (supabase.from('attendance') as any)
+        .select('id')
+        .eq('subject_id', subjectId)
+        .eq('section', section)
+        .eq('date', date)
+        .maybeSingle()
 
-      if (sessErr || !attSession) return false
+      let sessionId = existing?.id
+
+      if (!sessionId) {
+        const { data: newSession, error: sessErr } = await (supabase.from('attendance') as any)
+          .insert({
+            subject_id: subjectId,
+            faculty_id: facultyId,
+            date,
+            section,
+          })
+          .select()
+          .single()
+
+        if (sessErr || !newSession) {
+          return { success: false, message: sessErr?.message || 'Failed to create session' }
+        }
+        sessionId = newSession.id
+      }
 
       const rows = records.map((r) => ({
-        attendance_id: attSession.id,
+        attendance_id: sessionId,
         student_id: r.student_id,
         status: r.status,
       }))
 
-      const { error: recErr } = await (supabase.from('attendance_records') as any).insert(rows)
-      return !recErr
+      const { error: recErr } = await (supabase.from('attendance_records') as any)
+        .upsert(rows, { onConflict: 'attendance_id,student_id' })
+
+      if (recErr) {
+        return { success: false, message: recErr.message }
+      }
+
+      const presentCount = records.filter((r) => r.status === 'present').length
+      await auditService.log('ATTENDANCE_MARKED', 'attendance', sessionId, {
+        subject_id: subjectId,
+        section,
+        date,
+        total: records.length,
+        present: presentCount,
+      })
+
+      return { success: true }
+    } catch (err: any) {
+      return { success: false, message: err.message || 'Error saving attendance' }
+    }
+  },
+
+  async getAttendanceHistory(facultyId?: string, subjectId?: string, section?: string): Promise<AttendanceSession[]> {
+    if (!isSupabaseConfigured()) {
+      return [
+        {
+          id: 'att-sess-1',
+          subject_id: 'sub-1',
+          faculty_id: facultyId || 'fac-1',
+          section: section || 'A',
+          date: '2025-03-20',
+          total_students: 58,
+          present_count: 52,
+          created_at: new Date().toISOString(),
+          subject: { name: 'Distributed Systems', code: 'CS601' },
+        },
+        {
+          id: 'att-sess-2',
+          subject_id: 'sub-1',
+          faculty_id: facultyId || 'fac-1',
+          section: section || 'A',
+          date: '2025-03-18',
+          total_students: 58,
+          present_count: 50,
+          created_at: new Date().toISOString(),
+          subject: { name: 'Distributed Systems', code: 'CS601' },
+        },
+      ]
+    }
+
+    try {
+      let query = (supabase.from('attendance') as any)
+        .select('*, subject:subjects(*), records:attendance_records(status)')
+        .order('date', { ascending: false })
+
+      if (facultyId) query = query.eq('faculty_id', facultyId)
+      if (subjectId) query = query.eq('subject_id', subjectId)
+      if (section) query = query.eq('section', section)
+
+      const { data, error } = await query
+      if (error) throw error
+
+      return (data || []).map((d: any) => ({
+        id: d.id,
+        subject_id: d.subject_id,
+        faculty_id: d.faculty_id,
+        section: d.section,
+        date: d.date,
+        total_students: Array.isArray(d.records) ? d.records.length : 50,
+        present_count: Array.isArray(d.records)
+          ? d.records.filter((r: any) => r.status === 'present').length
+          : 45,
+        created_at: d.created_at,
+        subject: d.subject,
+      }))
     } catch {
-      return false
+      return []
     }
   },
 

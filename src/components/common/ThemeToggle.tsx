@@ -3,24 +3,23 @@ import { useTheme } from './ThemeProvider'
 
 export function ThemeToggle({ className = '' }: { className?: string }) {
   const { theme, toggleTheme } = useTheme()
+  const isDark = theme === 'dark'
 
   return (
     <button
       onClick={toggleTheme}
       type="button"
-      title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`}
-      aria-label={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`}
-      className={`p-2 rounded-full border transition-colors duration-200 flex items-center justify-center ${
-        theme === 'dark'
-          ? 'bg-neutral-900 hover:bg-neutral-800 text-white border-neutral-800'
-          : 'bg-neutral-100 hover:bg-neutral-200 text-black border-neutral-300'
-      } ${className}`}
+      title={`Switch to ${isDark ? 'Light' : 'Dark'} Mode`}
+      aria-label={`Switch to ${isDark ? 'Light' : 'Dark'} Mode`}
+      className={`relative p-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-card)] hover:bg-[var(--bg-card-hover)] text-[var(--text-primary)] transition-all duration-200 flex items-center justify-center cursor-pointer shadow-sm hover:scale-105 active:scale-95 ${className}`}
     >
-      {theme === 'dark' ? (
-        <Sun className="w-4 h-4 text-white" />
-      ) : (
-        <Moon className="w-4 h-4 text-black" />
-      )}
+      <div className="relative w-4 h-4 flex items-center justify-center">
+        {isDark ? (
+          <Sun className="w-4 h-4 text-[var(--text-primary)] transition-transform duration-300 rotate-0 hover:rotate-45" />
+        ) : (
+          <Moon className="w-4 h-4 text-[var(--text-primary)] transition-transform duration-300 rotate-0 hover:-rotate-12" />
+        )}
+      </div>
     </button>
   )
 }

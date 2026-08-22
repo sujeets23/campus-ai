@@ -6,17 +6,6 @@ import { cn } from '@/lib/utils'
 import { useResults } from '@/hooks/useCampusData'
 import { resultService } from '@/services/resultService'
 
-const GRADE_COLORS: Record<string, string> = {
-  'O': 'bg-purple-50 text-purple-700',
-  'A+': 'bg-indigo-50 text-indigo-700',
-  'A': 'bg-blue-50 text-blue-700',
-  'B+': 'bg-emerald-50 text-emerald-700',
-  'B': 'bg-teal-50 text-teal-700',
-  'C': 'bg-amber-50 text-amber-700',
-  'D': 'bg-orange-50 text-orange-700',
-  'F': 'bg-red-50 text-red-700',
-}
-
 export function ResultsPage() {
   const { user } = useAuth()
   const studentId = user?.student?.id ?? 'student-1'
@@ -47,29 +36,29 @@ export function ResultsPage() {
   return (
     <div className="p-4 sm:p-6 space-y-6 max-w-5xl mx-auto">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">Academic Results</h1>
-        <p className="text-sm text-gray-500 mt-1">View your semester-wise performance</p>
+        <h1 className="text-2xl font-bold text-[var(--text-primary)]">Academic Results</h1>
+        <p className="text-sm text-[var(--text-secondary)] mt-1">View your semester-wise performance</p>
       </div>
 
       {/* CGPA card */}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-        <div className="bg-gradient-to-br from-indigo-600 to-indigo-700 rounded-xl p-4 text-white sm:col-span-1 shadow-sm">
-          <p className="text-indigo-200 text-sm">Cumulative GPA</p>
-          <p className="text-4xl font-bold mt-1">{cgpa}</p>
+        <div className="bento-card p-5 space-y-1 sm:col-span-1">
+          <p className="text-[var(--text-secondary)] text-xs font-mono uppercase">Cumulative GPA</p>
+          <p className="text-3xl font-bold text-[var(--text-primary)] font-mono mt-1">{cgpa}</p>
           <div className="flex items-center gap-1 mt-2">
-            <Award className="w-3.5 h-3.5 text-indigo-200" />
-            <p className="text-xs text-indigo-200">Out of 10.0</p>
+            <Award className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+            <p className="text-xs text-[var(--text-muted)] font-mono">Out of 10.0</p>
           </div>
         </div>
-        <div className="bg-white rounded-xl border border-gray-100 p-4">
-          <p className="text-gray-500 text-sm">Semester GPA</p>
-          <p className="text-4xl font-bold text-gray-900 mt-1">{sgpa}</p>
-          <p className="text-xs text-gray-400 mt-2">Sem {activeSemester}</p>
+        <div className="bento-card p-5 space-y-1">
+          <p className="text-[var(--text-secondary)] text-xs font-mono uppercase">Semester GPA</p>
+          <p className="text-3xl font-bold text-[var(--text-primary)] font-mono mt-1">{sgpa}</p>
+          <p className="text-xs text-[var(--text-muted)] font-mono mt-2">Sem {activeSemester}</p>
         </div>
-        <div className="bg-white rounded-xl border border-gray-100 p-4">
-          <p className="text-gray-500 text-sm">Subjects</p>
-          <p className="text-4xl font-bold text-gray-900 mt-1">{semResults.length}</p>
-          <p className="text-xs text-gray-400 mt-2">This semester</p>
+        <div className="bento-card p-5 space-y-1">
+          <p className="text-[var(--text-secondary)] text-xs font-mono uppercase">Subjects</p>
+          <p className="text-3xl font-bold text-[var(--text-primary)] font-mono mt-1">{semResults.length}</p>
+          <p className="text-xs text-[var(--text-muted)] font-mono mt-2">This semester</p>
         </div>
       </div>
 
@@ -81,8 +70,8 @@ export function ResultsPage() {
               key={sem}
               onClick={() => setActiveSemester(sem)}
               className={cn(
-                'px-4 py-2 rounded-lg text-sm font-medium transition-all flex-shrink-0',
-                activeSemester === sem ? 'bg-indigo-600 text-white shadow-sm' : 'bg-white border border-gray-200 text-gray-600 hover:border-gray-300'
+                'px-4 py-2 rounded-xl text-xs font-semibold transition-all flex-shrink-0 cursor-pointer',
+                activeSemester === sem ? 'mono-btn-primary' : 'mono-btn-secondary'
               )}
             >
               Semester {sem}
@@ -93,85 +82,84 @@ export function ResultsPage() {
 
       {/* Results table */}
       {semResults.length === 0 ? (
-        <div className="text-center py-16 bg-white rounded-xl border border-gray-100">
-          <div className="text-4xl mb-3">📊</div>
-          <p className="font-semibold text-gray-700">No results yet</p>
-          <p className="text-sm text-gray-400 mt-1">Results for Semester {activeSemester} haven't been published yet.</p>
+        <div className="text-center py-16 bento-card">
+          <p className="font-semibold text-[var(--text-primary)]">No results yet</p>
+          <p className="text-xs text-[var(--text-muted)] mt-1">Results for Semester {activeSemester} haven't been published yet.</p>
         </div>
       ) : (
         <>
-          <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
-            <div className="px-4 py-3 border-b border-gray-50">
-              <span className="text-sm font-semibold text-gray-700">Semester {activeSemester} Results</span>
+          <div className="bento-card overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-[var(--border-subtle)]">
+              <span className="text-xs font-bold text-[var(--text-primary)]">Semester {activeSemester} Results</span>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full">
+              <table className="w-full text-xs">
                 <thead>
-                  <tr className="bg-gray-50">
+                  <tr className="bg-[var(--bg-card-muted)] border-b border-[var(--border-subtle)] text-[var(--text-muted)] uppercase text-[10px] font-mono">
                     {['Subject', 'Code', 'Credits', 'Internal', 'External', 'Total', 'Grade', 'GP'].map((h) => (
-                      <th key={h} className="px-4 py-2.5 text-left text-xs font-semibold text-gray-500">{h}</th>
+                      <th key={h} className="px-4 py-2.5 text-left font-semibold">{h}</th>
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-50">
+                <tbody className="divide-y divide-[var(--border-subtle)]">
                   {semResults.map((r) => (
-                    <tr key={r.id} className="hover:bg-gray-50 transition-colors">
-                      <td className="px-4 py-3 text-sm text-gray-900">{r.subject?.name || 'Subject'}</td>
-                      <td className="px-4 py-3 text-xs text-gray-500">{r.subject?.code || ''}</td>
-                      <td className="px-4 py-3 text-sm text-gray-700">{r.subject?.credits ?? 3}</td>
-                      <td className="px-4 py-3 text-sm text-gray-700">{r.internal_marks}</td>
-                      <td className="px-4 py-3 text-sm text-gray-700">{r.external_marks}</td>
+                    <tr key={r.id} className="hover:bg-[var(--bg-card-hover)] transition-colors">
+                      <td className="px-4 py-3 text-xs font-bold text-[var(--text-primary)]">{r.subject?.name || 'Subject'}</td>
+                      <td className="px-4 py-3 text-xs text-[var(--text-muted)] font-mono">{r.subject?.code || ''}</td>
+                      <td className="px-4 py-3 text-xs text-[var(--text-secondary)] font-mono">{r.subject?.credits ?? 3}</td>
+                      <td className="px-4 py-3 text-xs text-[var(--text-secondary)] font-mono">{r.internal_marks}</td>
+                      <td className="px-4 py-3 text-xs text-[var(--text-secondary)] font-mono">{r.external_marks}</td>
                       <td className="px-4 py-3">
-                        <span className="text-sm font-semibold text-gray-900">{r.total}</span>
-                        <span className="text-xs text-gray-400">/{r.max_total}</span>
+                        <span className="text-xs font-bold text-[var(--text-primary)] font-mono">{r.total}</span>
+                        <span className="text-[10px] text-[var(--text-muted)] font-mono">/{r.max_total}</span>
                       </td>
                       <td className="px-4 py-3">
-                        <span className={cn('text-xs font-bold px-2 py-0.5 rounded-full', GRADE_COLORS[r.grade] ?? 'bg-gray-100 text-gray-700')}>
+                        <span className="mono-pill text-[10px]">
                           {r.grade}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-sm font-medium text-gray-700">{r.grade_point}</td>
+                      <td className="px-4 py-3 text-xs font-medium text-[var(--text-primary)] font-mono">{r.grade_point}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <div className="px-4 py-3 border-t border-gray-50 flex justify-between items-center">
-              <span className="text-sm text-gray-500">SGPA</span>
-              <span className="text-sm font-bold text-gray-900">{sgpa} / 10.0</span>
+            <div className="px-5 py-3.5 border-t border-[var(--border-subtle)] flex justify-between items-center bg-[var(--bg-card-muted)]">
+              <span className="text-xs text-[var(--text-secondary)]">SGPA</span>
+              <span className="text-xs font-bold text-[var(--text-primary)] font-mono">{sgpa} / 10.0</span>
             </div>
           </div>
 
           {/* Performance chart */}
-          <div className="bg-white rounded-xl border border-gray-100 p-4">
-            <div className="flex items-center gap-2 mb-4">
-              <TrendingUp className="w-4 h-4 text-gray-600" />
-              <span className="text-sm font-semibold text-gray-700">Marks Distribution</span>
+          <div className="bento-card p-5 space-y-4">
+            <div className="flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-[var(--text-primary)]" />
+              <span className="text-xs font-bold text-[var(--text-primary)]">Marks Distribution</span>
             </div>
             <ResponsiveContainer width="100%" height={200}>
               <BarChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} domain={[0, 100]} />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
+                <XAxis dataKey="name" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} />
+                <YAxis tick={{ fontSize: 11, fill: 'var(--text-muted)' }} domain={[0, 100]} />
                 <Tooltip formatter={(v) => `${v} marks`} />
-                <Bar dataKey="total" fill="#4f46e5" radius={[4, 4, 0, 0]} name="Scored" />
+                <Bar dataKey="total" fill="currentColor" className="text-[var(--text-primary)]" radius={[4, 4, 0, 0]} name="Scored" />
               </BarChart>
             </ResponsiveContainer>
           </div>
 
           {/* SGPA trend */}
-          <div className="bg-white rounded-xl border border-gray-100 p-4">
-            <div className="flex items-center gap-2 mb-4">
-              <TrendingUp className="w-4 h-4 text-gray-600" />
-              <span className="text-sm font-semibold text-gray-700">SGPA Trend</span>
+          <div className="bento-card p-5 space-y-4">
+            <div className="flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-[var(--text-primary)]" />
+              <span className="text-xs font-bold text-[var(--text-primary)]">SGPA Trend</span>
             </div>
             <ResponsiveContainer width="100%" height={160}>
               <BarChart data={sgpaHistory}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis dataKey="sem" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} domain={[0, 10]} />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
+                <XAxis dataKey="sem" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} />
+                <YAxis tick={{ fontSize: 11, fill: 'var(--text-muted)' }} domain={[0, 10]} />
                 <Tooltip formatter={(v) => v} />
-                <Bar dataKey="sgpa" fill="#10b981" radius={[4, 4, 0, 0]} name="SGPA" />
+                <Bar dataKey="sgpa" fill="currentColor" className="text-[var(--text-primary)]" radius={[4, 4, 0, 0]} name="SGPA" />
               </BarChart>
             </ResponsiveContainer>
           </div>

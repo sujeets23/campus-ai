@@ -12,61 +12,61 @@ interface OfferEntry {
 }
 
 const INITIAL_OFFERS: OfferEntry[] = [
-  { id: 'off-1', studentName: 'Rohan Gupta', rollNo: '21CS004', company: 'Amazon', role: 'SDE 1', packageCtc: '24.0 LPA', offerDate: '2024-02-14' },
-  { id: 'off-2', studentName: 'Deepa Krishnan', rollNo: '21CS022', company: 'Microsoft', role: 'Associate Consultant', packageCtc: '18.5 LPA', offerDate: '2024-02-20' },
-  { id: 'off-3', studentName: 'Sanjay Nair', rollNo: '21CS071', company: 'TCS Digital', role: 'Systems Engineer', packageCtc: '7.5 LPA', offerDate: '2024-03-01' },
+  { id: 'off-1', studentName: 'Firdaus', rollNo: 'CS21B003', company: 'Amazon', role: 'SDE 1', packageCtc: '24.0 LPA', offerDate: '2024-02-14' },
+  { id: 'off-2', studentName: 'Deepa Krishnan', rollNo: 'CS21B022', company: 'Microsoft', role: 'Associate Consultant', packageCtc: '18.5 LPA', offerDate: '2024-02-20' },
+  { id: 'off-3', studentName: 'Sanjay Nair', rollNo: 'CS21B071', company: 'TCS Digital', role: 'Systems Engineer', packageCtc: '7.5 LPA', offerDate: '2024-03-01' },
 ]
 
 export function SelectedCandidates() {
   const [offers] = useState(INITIAL_OFFERS)
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
+    <div className="space-y-6 max-w-6xl mx-auto pb-12">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Confirmed Job Offers</h1>
-          <p className="text-xs text-slate-500 mt-1">Record of verified campus placement offers and compensation breakdown</p>
+          <h1 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight">Confirmed Job Offers</h1>
+          <p className="text-xs text-[var(--text-secondary)] mt-1">Record of verified campus placement offers and compensation breakdown</p>
         </div>
 
         <button
           onClick={() => alert('Offer Ledger downloaded!')}
-          className="inline-flex items-center gap-1.5 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-amber-600/20"
+          className="mono-btn-primary"
         >
           <Download className="w-4 h-4" />
           Export Offers Ledger (.XLSX)
         </button>
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+      <div className="bento-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 border-b border-slate-100 text-slate-500 uppercase text-[10px]">
+            <thead className="bg-[var(--bg-card-muted)] border-b border-[var(--border-subtle)] text-[var(--text-muted)] uppercase text-[10px] font-mono">
               <tr>
-                <th className="py-3.5 px-4">Student</th>
-                <th className="py-3.5 px-4">Roll Number</th>
-                <th className="py-3.5 px-4">Company</th>
-                <th className="py-3.5 px-4">Role</th>
-                <th className="py-3.5 px-4">CTC Package</th>
-                <th className="py-3.5 px-4">Offer Date</th>
-                <th className="py-3.5 px-4 text-right">Status</th>
+                <th className="py-3.5 px-4 sm:px-6">Candidate</th>
+                <th className="py-3.5 px-4 sm:px-6">Roll Number</th>
+                <th className="py-3.5 px-4 sm:px-6">Company</th>
+                <th className="py-3.5 px-4 sm:px-6">Role</th>
+                <th className="py-3.5 px-4 sm:px-6">CTC Package</th>
+                <th className="py-3.5 px-4 sm:px-6">Offer Date</th>
+                <th className="py-3.5 px-4 sm:px-6 text-right">Status</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[var(--border-subtle)]">
               {offers.map((off) => (
-                <tr key={off.id} className="hover:bg-slate-50/60">
-                  <td className="py-3.5 px-4 font-bold text-slate-900">{off.studentName}</td>
-                  <td className="py-3.5 px-4 font-mono font-bold text-slate-700">{off.rollNo}</td>
-                  <td className="py-3.5 px-4 text-purple-700 font-semibold">{off.company}</td>
-                  <td className="py-3.5 px-4 text-slate-700">{off.role}</td>
-                  <td className="py-3.5 px-4">
-                    <span className="font-extrabold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
+                <tr key={off.id} className="hover:bg-[var(--bg-card-hover)] transition-colors">
+                  <td className="py-3.5 px-4 sm:px-6 font-bold text-[var(--text-primary)]">{off.studentName}</td>
+                  <td className="py-3.5 px-4 sm:px-6 font-mono font-bold text-[var(--text-primary)]">{off.rollNo}</td>
+                  <td className="py-3.5 px-4 sm:px-6 text-[var(--text-secondary)] font-semibold">{off.company}</td>
+                  <td className="py-3.5 px-4 sm:px-6 text-[var(--text-primary)]">{off.role}</td>
+                  <td className="py-3.5 px-4 sm:px-6">
+                    <span className="mono-pill text-xs font-mono font-bold">
                       {off.packageCtc}
                     </span>
                   </td>
-                  <td className="py-3.5 px-4 text-slate-500">{off.offerDate}</td>
-                  <td className="py-3.5 px-4 text-right">
-                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">
-                      <CheckCircle2 className="w-3 h-3" /> Offer Accepted
+                  <td className="py-3.5 px-4 sm:px-6 text-[var(--text-muted)] font-mono">{off.offerDate}</td>
+                  <td className="py-3.5 px-4 sm:px-6 text-right">
+                    <span className="mono-pill text-[10px]">
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Offer Accepted
                     </span>
                   </td>
                 </tr>

@@ -1,230 +1,373 @@
 import { useState } from 'react'
-import { School, Plus, Search, Trash2, X, CheckCircle2 } from 'lucide-react'
+import { School, Plus, Search, Trash2, Edit2, X, CheckCircle2, Save } from 'lucide-react'
 import { MOCK_FACULTY, MOCK_DEPARTMENTS } from '@/lib/mockData'
+import { Button } from '@/components/ui/Button'
+import { Input } from '@/components/ui/Input'
+import { Select } from '@/components/ui/Select'
+import { Modal } from '@/components/ui/Modal'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { useToast } from '@/components/ui/Toast'
 import type { Faculty } from '@/types'
 
 export function FacultyManagement() {
+  const toast = useToast()
   const [facultyList, setFacultyList] = useState<Faculty[]>(MOCK_FACULTY)
   const [search, setSearch] = useState('')
-  const [showModal, setShowModal] = useState(false)
-  const [name, setName] = useState('')
-  const [employeeId, setEmployeeId] = useState('')
-  const [email, setEmail] = useState('')
-  const [departmentId, setDepartmentId] = useState('dept-cs')
-  const [designation, setDesignation] = useState('Associate Professor')
-  const [specialization, setSpecialization] = useState('Computer Networks & AI')
-  const [successMsg, setSuccessMsg] = useState<string | null>(null)
 
-  const filtered = facultyList.filter(f =>
-    f.profile.name.toLowerCase().includes(search.toLowerCase()) ||
-    f.employee_id.toLowerCase().includes(search.toLowerCase())
+  // Modals & Confirmation States
+  const [showAddModal, setShowAddModal] = useState(false)
+  const [addConfirmTarget, setAddConfirmTarget] = useState<any | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<Faculty | null>(null)
+  const [editTarget, setEditTarget] = useState<Faculty | null>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+
+  // Form State
+  const [formData, setFormData] = useState({
+    name: '',
+    employeeId: '',
+    email: '',
+    departmentId: 'dept-cs',
+    designation: 'Associate Professor',
+    specialization: 'Computer Networks & AI',
+  })
+
+  // Edit Form State
+  const [editForm, setEditForm] = useState({
+    name: '',
+    employeeId: '',
+    email: '',
+    designation: '',
+    specialization: '',
+  })
+
+  const filtered = facultyList.filter(
+    (f) =>
+      f.profile?.name.toLowerCase().includes(search.toLowerCase()) ||
+      f.employee_id.toLowerCase().includes(search.toLowerCase()) ||
+      (f.profile?.email && f.profile.email.toLowerCase().includes(search.toLowerCase()))
   )
 
-  const handleAddFaculty = (e: React.FormEvent) => {
+  const handleInitiateAdd = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!name || !employeeId || !email) return
-
-    const newFaculty: Faculty = {
-      id: `faculty-${Date.now()}`,
-      profile_id: `profile-${Date.now()}`,
-      employee_id: employeeId,
-      department_id: departmentId,
-      designation,
-      specialization,
-      joining_date: new Date().toISOString().split('T')[0],
-      department: MOCK_DEPARTMENTS.find(d => d.id === departmentId),
-      profile: {
-        id: `profile-${Date.now()}`,
-        email,
-        name,
-        role: 'faculty',
-        created_at: new Date().toISOString()
-      }
+    if (!formData.name || !formData.employeeId || !formData.email) {
+      toast.error('Name, Employee ID, and Email are required')
+      return
     }
+    setAddConfirmTarget(formData)
+  }
 
-    setFacultyList([newFaculty, ...facultyList])
-    setShowModal(false)
-    setName('')
-    setEmployeeId('')
-    setEmail('')
-    setSuccessMsg(`Faculty member ${name} appointed successfully!`)
-    setTimeout(() => setSuccessMsg(null), 4000)
+  const handleConfirmAddFaculty = async () => {
+    if (!addConfirmTarget) return
+
+    setIsSubmitting(true)
+    try {
+      const newFaculty: Faculty = {
+        id: `faculty-${Date.now()}`,
+        profile_id: `profile-${Date.now()}`,
+        employee_id: addConfirmTarget.employeeId,
+        department_id: addConfirmTarget.departmentId,
+        designation: addConfirmTarget.designation,
+        specialization: addConfirmTarget.specialization,
+        joining_date: new Date().toISOString().split('T')[0],
+        department: MOCK_DEPARTMENTS.find((d) => d.id === addConfirmTarget.departmentId),
+        profile: {
+          id: `profile-${Date.now()}`,
+          email: addConfirmTarget.email,
+          name: addConfirmTarget.name,
+          role: 'faculty',
+          created_at: new Date().toISOString(),
+        },
+      }
+
+      setFacultyList([newFaculty, ...facultyList])
+      toast.success('Faculty Appointed', `${addConfirmTarget.name} (${addConfirmTarget.employeeId}) has been added.`)
+      setAddConfirmTarget(null)
+      setShowAddModal(false)
+      setFormData({
+        name: '',
+        employeeId: '',
+        email: '',
+        departmentId: 'dept-cs',
+        designation: 'Associate Professor',
+        specialization: 'Computer Networks & AI',
+      })
+    } catch (err: any) {
+      toast.error('Failed to add faculty member', err.message)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleOpenEdit = (faculty: Faculty) => {
+    setEditTarget(faculty)
+    setEditForm({
+      name: faculty.profile?.name || '',
+      employeeId: faculty.employee_id,
+      email: faculty.profile?.email || '',
+      designation: faculty.designation,
+      specialization: faculty.specialization || '',
+    })
+  }
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editTarget) return
+
+    setIsSubmitting(true)
+    try {
+      setFacultyList((prev) =>
+        prev.map((f) =>
+          f.id === editTarget.id
+            ? {
+                ...f,
+                employee_id: editForm.employeeId,
+                designation: editForm.designation,
+                specialization: editForm.specialization,
+                profile: {
+                  ...f.profile,
+                  name: editForm.name,
+                  email: editForm.email,
+                },
+              }
+            : f
+        )
+      )
+      toast.success('Changes Saved', `Updated faculty record for ${editForm.name}.`)
+      setEditTarget(null)
+    } catch (err: any) {
+      toast.error('Failed to save changes', err.message)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return
+
+    setIsSubmitting(true)
+    try {
+      setFacultyList((prev) => prev.filter((f) => f.id !== deleteTarget.id))
+      toast.success('Faculty Removed', `Removed ${deleteTarget.profile?.name} (${deleteTarget.employee_id}).`)
+      setDeleteTarget(null)
+    } catch (err: any) {
+      toast.error('Delete failed', err.message)
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
+    <div className="space-y-6 max-w-6xl mx-auto pb-12 text-left animate-in fade-in duration-200">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Faculty & Staff Roster</h1>
-          <p className="text-xs text-slate-500 mt-1">Manage academic appointments, department allocations, designations, and research areas</p>
+          <h1 className="text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
+            Faculty & Instructional Roster
+          </h1>
+          <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+            Manage academic appointments, department allocations, designations, and research areas.
+          </p>
         </div>
 
-        <button
-          onClick={() => setShowModal(true)}
-          className="inline-flex items-center gap-1.5 px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-rose-600/30"
-        >
-          <Plus className="w-4 h-4" />
-          + Add Faculty
-        </button>
+        <Button onClick={() => setShowAddModal(true)} leftIcon={<Plus className="w-4 h-4" />}>
+          Add Faculty Member
+        </Button>
       </div>
 
-      {successMsg && (
-        <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl text-xs font-semibold flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-          {successMsg}
-        </div>
-      )}
-
-      {/* Search */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
-        <div className="relative w-full sm:w-80">
-          <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            placeholder="Search by faculty name or employee ID..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500/20"
-          />
-        </div>
-        <span className="text-xs text-slate-500 font-semibold">{filtered.length} Faculty Members</span>
+      {/* Search Bar */}
+      <div className="relative">
+        <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+        <input
+          type="text"
+          placeholder="Search by faculty name, employee ID, or email..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-[var(--bg-card)] border border-[var(--border-strong)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--text-primary)] transition-colors shadow-sm"
+        />
       </div>
 
-      {/* Grid */}
-      <div className="grid md:grid-cols-2 gap-4">
-        {filtered.map((f) => (
-          <div key={f.id} className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3 flex flex-col justify-between hover:shadow-md transition-all">
-            <div className="flex items-start justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 font-bold text-sm flex items-center justify-center border border-emerald-100">
-                  {f.profile.name[0]}
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">{f.profile.name}</h3>
-                  <p className="text-xs text-emerald-700 font-semibold">{f.designation}</p>
-                </div>
+      {/* Faculty Grid */}
+      <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {filtered.map((fac) => (
+          <div
+            key={fac.id}
+            className="bento-card p-5 space-y-4 flex flex-col justify-between hover:border-[var(--border-strong)] transition-all group"
+          >
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="mono-pill text-[10px] font-bold">{fac.employee_id}</span>
+                <span className="mono-pill text-[10px] font-mono">{fac.department?.name || 'Computer Science'}</span>
               </div>
-              <span className="text-xs font-mono font-bold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg">
-                {f.employee_id}
-              </span>
+              <h3 className="text-sm font-bold text-[var(--text-primary)]">{fac.profile?.name}</h3>
+              <p className="text-xs text-[var(--text-secondary)]">{fac.designation}</p>
+              <p className="text-[11px] text-[var(--text-muted)] font-mono">{fac.profile?.email}</p>
             </div>
 
-            <div className="bg-slate-50 p-3 rounded-xl space-y-1 text-xs text-slate-600">
-              <p><strong>Department:</strong> {f.department?.name ?? 'Computer Science'}</p>
-              <p><strong>Specialization:</strong> {f.specialization}</p>
-              <p><strong>Official Email:</strong> {f.profile.email}</p>
+            <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between text-xs">
+              <span className="text-[10px] text-[var(--text-muted)] truncate max-w-[140px]">
+                {fac.specialization || 'AI Research'}
+              </span>
+
+              <div className="flex items-center gap-1">
+                <Button size="sm" variant="ghost" onClick={() => handleOpenEdit(fac)}>
+                  Edit
+                </Button>
+                <button
+                  onClick={() => setDeleteTarget(fac)}
+                  className="p-1.5 text-[var(--text-muted)] hover:text-red-500 rounded-xl transition-colors cursor-pointer"
+                  title="Delete Faculty"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
             </div>
           </div>
         ))}
       </div>
 
-      {/* Modal */}
-      {showModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-5 shadow-2xl border border-slate-100">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">Appoint New Faculty</h3>
-              <button onClick={() => setShowModal(false)} className="p-1 text-slate-400 hover:text-slate-600">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleAddFaculty} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Faculty Name</label>
-                <input
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Dr. Rajesh Kumar"
-                  className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Employee ID</label>
-                  <input
-                    type="text"
-                    required
-                    value={employeeId}
-                    onChange={(e) => setEmployeeId(e.target.value)}
-                    placeholder="e.g. EMP-CS-044"
-                    className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Email</label>
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="e.g. rajesh@campusai.demo"
-                    className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Department</label>
-                  <select
-                    value={departmentId}
-                    onChange={(e) => setDepartmentId(e.target.value)}
-                    className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                  >
-                    {MOCK_DEPARTMENTS.map(d => (
-                      <option key={d.id} value={d.id}>{d.name} ({d.code})</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Designation</label>
-                  <select
-                    value={designation}
-                    onChange={(e) => setDesignation(e.target.value)}
-                    className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                  >
-                    <option value="Professor">Professor</option>
-                    <option value="Associate Professor">Associate Professor</option>
-                    <option value="Assistant Professor">Assistant Professor</option>
-                    <option value="Head of Department">Head of Department</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Research Specialization</label>
-                <input
-                  type="text"
-                  value={specialization}
-                  onChange={(e) => setSpecialization(e.target.value)}
-                  placeholder="e.g. Machine Learning, Cloud Systems"
-                  className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowModal(false)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 rounded-xl shadow-md shadow-rose-600/30"
-                >
-                  Appoint Faculty
-                </button>
-              </div>
-            </form>
+      {/* ADD FACULTY MODAL */}
+      <Modal
+        isOpen={showAddModal}
+        onClose={() => setShowAddModal(false)}
+        title="Add Faculty Member"
+        subtitle="Appoint instructional and research staff"
+        maxWidth="lg"
+      >
+        <form onSubmit={handleInitiateAdd} className="space-y-4 text-left">
+          <div className="grid grid-cols-2 gap-3">
+            <Input
+              label="Full Name"
+              required
+              placeholder="e.g. Dr. Ramesh Gupta"
+              value={formData.name}
+              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+            />
+            <Input
+              label="Employee ID"
+              required
+              placeholder="e.g. FAC-RAMESH"
+              value={formData.employeeId}
+              onChange={(e) => setFormData({ ...formData, employeeId: e.target.value })}
+            />
           </div>
-        </div>
-      )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <Input
+              label="Institutional Email"
+              type="email"
+              required
+              placeholder="e.g. ramesh.faculty@campusai.demo"
+              value={formData.email}
+              onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+            />
+            <Select
+              label="Department"
+              value={formData.departmentId}
+              onChange={(e) => setFormData({ ...formData, departmentId: e.target.value })}
+            >
+              {MOCK_DEPARTMENTS.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <Input
+              label="Designation Rank"
+              required
+              placeholder="e.g. Associate Professor"
+              value={formData.designation}
+              onChange={(e) => setFormData({ ...formData, designation: e.target.value })}
+            />
+            <Input
+              label="Specialization Domain"
+              required
+              placeholder="e.g. Distributed Computing"
+              value={formData.specialization}
+              onChange={(e) => setFormData({ ...formData, specialization: e.target.value })}
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
+            <Button variant="secondary" size="sm" onClick={() => setShowAddModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" size="sm">
+              Continue to Confirm
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* CONFIRM ADD FACULTY DIALOG */}
+      <ConfirmDialog
+        isOpen={!!addConfirmTarget}
+        onClose={() => setAddConfirmTarget(null)}
+        onConfirm={handleConfirmAddFaculty}
+        title="Confirm Add Faculty Member"
+        message={`Are you sure you want to add faculty member ${addConfirmTarget?.name} (Emp ID: ${addConfirmTarget?.employeeId}) to the institution?`}
+        confirmText="Confirm Add Faculty"
+        cancelText="Cancel"
+        isLoading={isSubmitting}
+      />
+
+      {/* EDIT FACULTY MODAL WITH CLEAR SAVE CHANGES BUTTON */}
+      <Modal
+        isOpen={!!editTarget}
+        onClose={() => setEditTarget(null)}
+        title={`Edit Faculty: ${editTarget?.profile?.name}`}
+        subtitle={`Emp ID: ${editTarget?.employee_id}`}
+        maxWidth="md"
+      >
+        <form onSubmit={handleSaveEdit} className="space-y-4 text-left">
+          <Input
+            label="Full Name"
+            required
+            value={editForm.name}
+            onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+          />
+          <div className="grid grid-cols-2 gap-3">
+            <Input
+              label="Employee ID"
+              required
+              value={editForm.employeeId}
+              onChange={(e) => setEditForm({ ...editForm, employeeId: e.target.value })}
+            />
+            <Input
+              label="Designation"
+              required
+              value={editForm.designation}
+              onChange={(e) => setEditForm({ ...editForm, designation: e.target.value })}
+            />
+          </div>
+          <Input
+            label="Specialization"
+            value={editForm.specialization}
+            onChange={(e) => setEditForm({ ...editForm, specialization: e.target.value })}
+          />
+          <div className="flex justify-end gap-2 pt-3 border-t border-[var(--border-subtle)]">
+            <Button variant="secondary" size="sm" onClick={() => setEditTarget(null)}>
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" isLoading={isSubmitting} leftIcon={<Save className="w-3.5 h-3.5" />}>
+              Save Changes
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* DELETE CONFIRMATION DIALOG */}
+      <ConfirmDialog
+        isOpen={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+        title="Delete Faculty Member"
+        message={`Are you sure you want to delete faculty member ${deleteTarget?.profile?.name} (${deleteTarget?.employee_id})? This action cannot be reversed.`}
+        confirmText="Confirm Delete"
+        cancelText="Cancel"
+        isLoading={isSubmitting}
+      />
     </div>
   )
 }

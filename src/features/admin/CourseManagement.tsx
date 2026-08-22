@@ -42,25 +42,25 @@ export function CourseManagement() {
   }
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
+    <div className="space-y-6 max-w-6xl mx-auto pb-12">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Courses & Curriculum Catalog</h1>
-          <p className="text-xs text-slate-500 mt-1">Configure degree curricula, subjects, laboratory modules, and credit schemes</p>
+          <h1 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight">Courses & Curriculum Catalog</h1>
+          <p className="text-xs text-[var(--text-secondary)] mt-1">Configure degree curricula, subjects, laboratory modules, and credit schemes</p>
         </div>
 
         <button
           onClick={() => setShowModal(true)}
-          className="inline-flex items-center gap-1.5 px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-rose-600/30"
+          className="mono-btn-primary"
         >
           <Plus className="w-4 h-4" />
-          + Add Course/Subject
+          Add Course / Subject
         </button>
       </div>
 
       {successMsg && (
-        <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl text-xs font-semibold flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+        <div className="p-4 bg-[var(--bg-card-muted)] border border-[var(--border-strong)] text-[var(--text-primary)] rounded-2xl text-xs font-semibold flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4" />
           {successMsg}
         </div>
       )}
@@ -68,25 +68,25 @@ export function CourseManagement() {
       {/* Grid */}
       <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
         {subjects.map((sub) => (
-          <div key={sub.id} className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3 flex flex-col justify-between hover:shadow-md transition-all">
+          <div key={sub.id} className="bento-card p-5 space-y-3 flex flex-col justify-between hover:border-[var(--border-strong)] transition-all">
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-mono font-bold text-rose-700 bg-rose-50 px-2.5 py-1 rounded-lg">
+                <span className="mono-pill text-xs font-mono">
                   {sub.code}
                 </span>
-                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-slate-100 text-slate-600">
+                <span className="mono-pill text-[10px] uppercase">
                   {sub.subject_type}
                 </span>
               </div>
-              <h3 className="text-sm font-bold text-slate-900">{sub.name}</h3>
-              <p className="text-xs text-slate-500">Semester {sub.semester} • {sub.credits} Credits</p>
+              <h3 className="text-sm font-bold text-[var(--text-primary)]">{sub.name}</h3>
+              <p className="text-xs text-[var(--text-secondary)]">Semester {sub.semester} · {sub.credits} Academic Credits</p>
             </div>
 
-            <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-              <span className="text-[11px] text-slate-400">Department: CSE</span>
+            <div className="pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between">
+              <span className="text-[11px] text-[var(--text-muted)]">Department: Computer Science</span>
               <button
                 onClick={() => handleDelete(sub.id)}
-                className="p-1 text-slate-400 hover:text-rose-600 rounded transition-colors"
+                className="p-1.5 text-[var(--text-muted)] hover:text-red-500 rounded-lg transition-colors cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
@@ -97,68 +97,68 @@ export function CourseManagement() {
 
       {/* Modal */}
       {showModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-5 shadow-2xl border border-slate-100">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">Add Course / Subject</h3>
-              <button onClick={() => setShowModal(false)} className="p-1 text-slate-400 hover:text-slate-600">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[var(--bg-card)] rounded-3xl max-w-md w-full p-6 space-y-5 shadow-2xl border border-[var(--border-strong)]">
+            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
+              <h3 className="text-base font-bold text-[var(--text-primary)]">Add Course / Subject</h3>
+              <button onClick={() => setShowModal(false)} className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleAddSubject} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Subject Name</label>
+                <label className="block text-xs font-bold text-[var(--text-primary)] mb-1.5">Subject Name</label>
                 <input
                   type="text"
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Distributed Cloud Computing"
-                  className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl"
+                  className="w-full p-2.5 text-xs bg-[var(--bg-canvas)] border border-[var(--border-strong)] rounded-2xl text-[var(--text-primary)]"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Subject Code</label>
+                  <label className="block text-xs font-bold text-[var(--text-primary)] mb-1.5">Subject Code</label>
                   <input
                     type="text"
                     required
                     value={code}
                     onChange={(e) => setCode(e.target.value)}
                     placeholder="e.g. CS609"
-                    className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl font-mono uppercase"
+                    className="w-full p-2.5 text-xs bg-[var(--bg-canvas)] border border-[var(--border-strong)] rounded-2xl font-mono uppercase text-[var(--text-primary)]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Credits</label>
+                  <label className="block text-xs font-bold text-[var(--text-primary)] mb-1.5">Credits</label>
                   <input
                     type="number"
                     required
                     value={credits}
                     onChange={(e) => setCredits(e.target.value)}
-                    className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl"
+                    className="w-full p-2.5 text-xs bg-[var(--bg-canvas)] border border-[var(--border-strong)] rounded-2xl text-[var(--text-primary)]"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Semester</label>
+                  <label className="block text-xs font-bold text-[var(--text-primary)] mb-1.5">Semester</label>
                   <input
                     type="number"
                     value={semester}
                     onChange={(e) => setSemester(e.target.value)}
-                    className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl"
+                    className="w-full p-2.5 text-xs bg-[var(--bg-canvas)] border border-[var(--border-strong)] rounded-2xl text-[var(--text-primary)]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Course Type</label>
+                  <label className="block text-xs font-bold text-[var(--text-primary)] mb-1.5">Course Type</label>
                   <select
                     value={subjectType}
                     onChange={(e) => setSubjectType(e.target.value as any)}
-                    className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl"
+                    className="w-full p-2.5 text-xs bg-[var(--bg-canvas)] border border-[var(--border-strong)] rounded-2xl text-[var(--text-primary)]"
                   >
                     <option value="theory">Theory</option>
                     <option value="lab">Laboratory</option>
@@ -167,17 +167,17 @@ export function CourseManagement() {
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex justify-end gap-2.5 pt-3 border-t border-[var(--border-subtle)]">
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
+                  className="px-4 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 rounded-xl shadow-md shadow-rose-600/30"
+                  className="mono-btn-primary py-2.5 px-5 text-xs"
                 >
                   Add to Catalog
                 </button>

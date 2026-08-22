@@ -5,6 +5,8 @@ import { AppRouter } from '@/routes'
 import { CenterIntroAnimation } from '@/components/common/CenterIntroAnimation'
 import { UniversalAIAssistant } from '@/features/ai/UniversalAIAssistant'
 
+import { ToastProvider } from '@/components/ui/Toast'
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -19,9 +21,11 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <AuthProvider>
-          <CenterIntroAnimation />
-          <AppRouter />
-          <UniversalAIAssistant />
+          <ToastProvider>
+            <CenterIntroAnimation />
+            <AppRouter />
+            <UniversalAIAssistant />
+          </ToastProvider>
         </AuthProvider>
       </ThemeProvider>
     </QueryClientProvider>

@@ -1,88 +1,120 @@
-import { useState } from 'react'
-import { Calendar, Plus, MapPin, Clock, Users, X, CheckCircle2 } from 'lucide-react'
-import { MOCK_EVENTS } from '@/lib/mockData'
+import { useState, useEffect } from 'react'
+import { Calendar, Plus, MapPin, Clock, Users, X, CheckCircle2, Trash2 } from 'lucide-react'
+import { eventService } from '@/services/eventService'
 import { formatDate } from '@/lib/utils'
+import { Button } from '@/components/ui/Button'
+import { Input } from '@/components/ui/Input'
+import { Textarea } from '@/components/ui/Textarea'
+import { Select } from '@/components/ui/Select'
+import { Modal } from '@/components/ui/Modal'
+import { useToast } from '@/components/ui/Toast'
+import type { Event } from '@/types'
 
 export function FacultyEvents() {
-  const [events, setEvents] = useState(MOCK_EVENTS)
+  const toast = useToast()
+  const [events, setEvents] = useState<Event[]>([])
   const [showModal, setShowModal] = useState(false)
-  const [title, setTitle] = useState('')
-  const [eventType, setEventType] = useState('academic')
-  const [venue, setVenue] = useState('')
-  const [startDate, setStartDate] = useState('')
-  const [description, setDescription] = useState('')
-  const [successMsg, setSuccessMsg] = useState<string | null>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isLoading, setIsLoading] = useState(true)
 
-  const handleCreate = (e: React.FormEvent) => {
+  const [formData, setFormData] = useState({
+    title: '',
+    description: '',
+    category: 'academic',
+    venue: 'Auditorium Block A',
+    event_date: new Date().toISOString().slice(0, 10),
+    event_time: '10:00 AM',
+    organizer: 'Department of Computer Science',
+    capacity: 120,
+  })
+
+  const loadData = async () => {
+    setIsLoading(true)
+    try {
+      const data = await eventService.getEvents()
+      setEvents(data)
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadData()
+  }, [])
+
+  const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!title || !venue) return
-
-    const newEvt = {
-      id: `evt-${Date.now()}`,
-      title,
-      description,
-      event_type: eventType,
-      event_date: startDate || new Date().toISOString(),
-      event_time: '10:00 AM',
-      organizer: 'Department of Computer Science',
-      category: eventType,
-      start_date: startDate || new Date().toISOString(),
-      end_date: startDate || new Date().toISOString(),
-      venue,
-      created_at: new Date().toISOString()
+    if (!formData.title || !formData.venue) {
+      toast.error('Title and Venue are required')
+      return
     }
 
-    setEvents([newEvt, ...events])
-    setShowModal(false)
-    setTitle('')
-    setVenue('')
-    setDescription('')
-    setSuccessMsg('Departmental event created successfully!')
-    setTimeout(() => setSuccessMsg(null), 4000)
+    setIsSubmitting(true)
+    try {
+      const created = await eventService.createEvent(formData)
+      toast.success('Event Published', `"${created.title}" is now published across Student and Campus portals.`)
+      setShowModal(false)
+      setFormData({
+        title: '',
+        description: '',
+        category: 'academic',
+        venue: 'Auditorium Block A',
+        event_date: new Date().toISOString().slice(0, 10),
+        event_time: '10:00 AM',
+        organizer: 'Department of Computer Science',
+        capacity: 120,
+      })
+      await loadData()
+    } catch (err: any) {
+      toast.error('Failed to create event', err.message)
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
+    <div className="space-y-6 max-w-6xl mx-auto pb-12 text-left animate-in fade-in duration-200">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Department Events & Seminars</h1>
-          <p className="text-xs text-slate-500 mt-1">Host guest lectures, paper presentations, and departmental symposiums</p>
+          <h1 className="text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
+            Department Seminars & Symposiums
+          </h1>
+          <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+            Host guest lectures, research symposiums, and departmental technical fests with permanent campus broadcast.
+          </p>
         </div>
 
-        <button
-          onClick={() => setShowModal(true)}
-          className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-emerald-600/20"
-        >
-          <Plus className="w-4 h-4" />
-          + Create Event
-        </button>
+        <Button onClick={() => setShowModal(true)} leftIcon={<Plus className="w-4 h-4" />}>
+          Propose Event
+        </Button>
       </div>
-
-      {successMsg && (
-        <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl text-xs font-semibold flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-          {successMsg}
-        </div>
-      )}
 
       <div className="grid md:grid-cols-2 gap-4">
         {events.map((evt) => (
-          <div key={evt.id} className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm space-y-4 flex flex-col justify-between hover:shadow-md transition-all">
+          <div
+            key={evt.id}
+            className="bento-card p-6 space-y-4 flex flex-col justify-between hover:border-[var(--border-strong)] transition-all"
+          >
             <div className="space-y-2">
-              <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-emerald-50 text-emerald-700">
-                {evt.event_type || evt.category}
-              </span>
-              <h3 className="text-base font-bold text-slate-900">{evt.title}</h3>
-              <p className="text-xs text-slate-600 leading-relaxed">{evt.description}</p>
+              <div className="flex items-center justify-between">
+                <span className="mono-pill text-[10px] uppercase font-bold">
+                  {evt.category || 'Symposium'}
+                </span>
+                <span className="mono-pill text-[10px] font-mono text-[var(--text-muted)]">
+                  Capacity: {evt.capacity || 100}
+                </span>
+              </div>
+              <h3 className="text-base font-bold text-[var(--text-primary)]">{evt.title}</h3>
+              <p className="text-xs text-[var(--text-secondary)] leading-relaxed">{evt.description}</p>
             </div>
 
-            <div className="pt-3 border-t border-slate-100 grid grid-cols-2 gap-2 text-xs text-slate-500">
+            <div className="pt-3 border-t border-[var(--border-subtle)] grid grid-cols-2 gap-2 text-xs text-[var(--text-secondary)] font-mono">
               <div className="flex items-center gap-1.5">
-                <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                <span>{formatDate(evt.event_date || evt.start_date || new Date().toISOString())}</span>
+                <Calendar className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                <span>{formatDate(evt.event_date || new Date().toISOString())}</span>
               </div>
-              <div className="flex items-center gap-1.5">
-                <MapPin className="w-3.5 h-3.5 text-slate-400" />
+              <div className="flex items-center gap-1.5 font-sans">
+                <MapPin className="w-3.5 h-3.5 text-[var(--text-muted)]" />
                 <span className="truncate">{evt.venue}</span>
               </div>
             </div>
@@ -90,100 +122,87 @@ export function FacultyEvents() {
         ))}
       </div>
 
-      {/* Create Modal */}
-      {showModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-5 shadow-2xl border border-slate-100">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">Create Department Event</h3>
-              <button onClick={() => setShowModal(false)} className="p-1 rounded-lg text-slate-400 hover:text-slate-600">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      {/* CREATE EVENT MODAL */}
+      <Modal
+        isOpen={showModal}
+        onClose={() => setShowModal(false)}
+        title="Propose Department Event"
+        subtitle="Broadcast technical symposium or seminar to campus"
+        maxWidth="lg"
+      >
+        <form onSubmit={handleCreate} className="space-y-4 text-left">
+          <Input
+            label="Event Title"
+            required
+            placeholder="e.g. Annual Cloud Systems & AI Research Symposium 2026"
+            value={formData.title}
+            onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+          />
 
-            <form onSubmit={handleCreate} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Event Title</label>
-                <input
-                  type="text"
-                  required
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g. Guest Lecture on Quantum Computing"
-                  className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                />
-              </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Select
+              label="Event Category"
+              value={formData.category}
+              onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+            >
+              <option value="academic">Academic & Keynote</option>
+              <option value="symposium">Research Symposium</option>
+              <option value="hackathon">Hackathon</option>
+              <option value="cultural">Department Fest</option>
+            </Select>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Event Type</label>
-                  <select
-                    value={eventType}
-                    onChange={(e) => setEventType(e.target.value)}
-                    className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                  >
-                    <option value="academic">Academic</option>
-                    <option value="workshop">Workshop</option>
-                    <option value="cultural">Cultural</option>
-                    <option value="sports">Sports</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Venue</label>
-                  <input
-                    type="text"
-                    required
-                    value={venue}
-                    onChange={(e) => setVenue(e.target.value)}
-                    placeholder="e.g. Auditorium Hall A"
-                    className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Date & Time</label>
-                <input
-                  type="datetime-local"
-                  required
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Description</label>
-                <textarea
-                  rows={3}
-                  required
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Event schedule, speaker profile, target participants..."
-                  className="w-full p-3 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowModal(false)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-md shadow-emerald-600/20"
-                >
-                  Publish Event
-                </button>
-              </div>
-            </form>
+            <Input
+              label="Audience Capacity"
+              type="number"
+              required
+              value={formData.capacity}
+              onChange={(e) => setFormData({ ...formData, capacity: parseInt(e.target.value) || 100 })}
+            />
           </div>
-        </div>
-      )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <Input
+              label="Event Date"
+              type="date"
+              required
+              value={formData.event_date}
+              onChange={(e) => setFormData({ ...formData, event_date: e.target.value })}
+            />
+            <Input
+              label="Start Time"
+              required
+              value={formData.event_time}
+              onChange={(e) => setFormData({ ...formData, event_time: e.target.value })}
+            />
+          </div>
+
+          <Input
+            label="Venue / Campus Hall"
+            required
+            placeholder="e.g. Central Auditorium, Block A"
+            value={formData.venue}
+            onChange={(e) => setFormData({ ...formData, venue: e.target.value })}
+          />
+
+          <Textarea
+            label="Event Description & Keynote Details"
+            rows={3}
+            required
+            placeholder="Topic overview, invited keynote speakers, eligibility, and agenda..."
+            value={formData.description}
+            onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+          />
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
+            <Button variant="secondary" size="sm" onClick={() => setShowModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" isLoading={isSubmitting}>
+              Publish Event
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   )
 }

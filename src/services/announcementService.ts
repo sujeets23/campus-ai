@@ -1,21 +1,46 @@
 import { supabase, isSupabaseConfigured } from '@/lib/supabase'
+import { auditService } from './auditService'
 import { MOCK_ANNOUNCEMENTS } from '@/lib/mockData'
 import type { Announcement, AnnouncementCategory, AnnouncementPriority } from '@/types'
 
+export interface AnnouncementPayload {
+  title: string
+  content: string
+  category: AnnouncementCategory
+  priority: AnnouncementPriority
+  author_id?: string
+  department_id?: string
+  course_id?: string
+  semester_id?: string
+  section_id?: string
+  target_role?: string
+  target_audience?: string[]
+  status?: 'draft' | 'scheduled' | 'published' | 'expired' | 'archived'
+  published_at?: string
+  expires_at?: string
+  attachment_url?: string
+}
+
 export const announcementService = {
-  async getAnnouncements(userId?: string): Promise<Announcement[]> {
-    if (!isSupabaseConfigured()) return MOCK_ANNOUNCEMENTS
+  async getAnnouncements(userId?: string, statusFilter = 'published'): Promise<Announcement[]> {
+    if (!isSupabaseConfigured()) {
+      return MOCK_ANNOUNCEMENTS
+    }
 
     try {
-      const { data, error } = await supabase
+      let query = supabase
         .from('announcements')
         .select(`
           *,
           author:profiles(*)
         `)
-        .eq('is_published', true)
         .order('published_at', { ascending: false })
 
+      if (statusFilter === 'published') {
+        query = query.eq('is_published', true)
+      }
+
+      const { data, error } = await query
       if (error || !data || data.length === 0) return MOCK_ANNOUNCEMENTS
 
       let readSet = new Set<string>()
@@ -49,17 +74,7 @@ export const announcementService = {
     }
   },
 
-  /**
-   * Creates an announcement (Faculty, Admin, Placement Officer)
-   */
-  async createAnnouncement(data: {
-    title: string
-    content: string
-    category: AnnouncementCategory
-    priority: AnnouncementPriority
-    author_id?: string
-    attachment_url?: string
-  }): Promise<Announcement | null> {
+  async createAnnouncement(data: AnnouncementPayload): Promise<Announcement | null> {
     if (!isSupabaseConfigured()) {
       const newA: Announcement = {
         id: 'ann-' + Date.now(),
@@ -68,14 +83,19 @@ export const announcementService = {
         category: data.category,
         priority: data.priority,
         author_id: data.author_id || '',
-        published_at: new Date().toISOString(),
+        published_at: data.published_at || new Date().toISOString(),
         attachment_url: data.attachment_url,
+        department_id: data.department_id,
+        target_role: data.target_role,
       }
       MOCK_ANNOUNCEMENTS.unshift(newA)
+      await auditService.log('ANNOUNCEMENT_CREATED', 'announcements', newA.id, { title: data.title, category: data.category })
       return newA
     }
 
     try {
+      const isPub = data.status !== 'draft' && data.status !== 'scheduled'
+
       const { data: inserted, error } = await (supabase
         .from('announcements') as any)
         .insert({
@@ -83,10 +103,12 @@ export const announcementService = {
           description: data.content,
           category: data.category,
           priority: data.priority,
+          department_id: data.department_id || null,
           created_by: data.author_id || null,
           attachment_url: data.attachment_url || null,
-          is_published: true,
-          published_at: new Date().toISOString(),
+          is_published: isPub,
+          published_at: data.published_at || new Date().toISOString(),
+          expiry_date: data.expires_at || null,
         })
         .select(`
           *,
@@ -95,6 +117,12 @@ export const announcementService = {
         .single()
 
       if (error || !inserted) return null
+
+      await auditService.log('ANNOUNCEMENT_CREATED', 'announcements', inserted.id, {
+        title: data.title,
+        priority: data.priority,
+        is_published: isPub,
+      })
 
       return {
         id: inserted.id,
@@ -112,6 +140,16 @@ export const announcementService = {
     } catch {
       return null
     }
+  },
+
+  async deleteAnnouncement(id: string): Promise<boolean> {
+    if (!isSupabaseConfigured()) return true
+
+    const { error } = await supabase.from('announcements').delete().eq('id', id)
+    if (!error) {
+      await auditService.log('ANNOUNCEMENT_DELETED', 'announcements', id)
+    }
+    return !error
   },
 
   async markAsRead(announcementId: string, userId: string): Promise<boolean> {

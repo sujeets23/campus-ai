@@ -1,193 +1,323 @@
-import { useState } from 'react'
-import { Megaphone, Plus, Trash2, Edit, Archive, CheckCircle2, X, AlertTriangle } from 'lucide-react'
-import { MOCK_ANNOUNCEMENTS } from '@/lib/mockData'
-import { formatDate } from '@/lib/utils'
+import { useState, useEffect } from 'react'
+import {
+  Megaphone, Plus, Trash2, Calendar, ShieldAlert,
+  Send, Clock, CheckCircle2, Filter
+} from 'lucide-react'
+import { announcementService } from '@/services/announcementService'
+import { academicService } from '@/services/academicService'
+import { Button } from '@/components/ui/Button'
+import { Input } from '@/components/ui/Input'
+import { Textarea } from '@/components/ui/Textarea'
+import { Select } from '@/components/ui/Select'
+import { Modal } from '@/components/ui/Modal'
+import { Tabs } from '@/components/ui/Tabs'
+import { DataTable, type Column } from '@/components/ui/DataTable'
+import { Badge } from '@/components/ui/Badge'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { useToast } from '@/components/ui/Toast'
+import type { Announcement, AnnouncementCategory, AnnouncementPriority, Department } from '@/types'
 
 export function AdminAnnouncements() {
-  const [announcements, setAnnouncements] = useState(MOCK_ANNOUNCEMENTS)
-  const [showModal, setShowModal] = useState(false)
-  const [title, setTitle] = useState('')
-  const [category, setCategory] = useState('general')
-  const [content, setContent] = useState('')
-  const [priority, setPriority] = useState<'normal' | 'urgent'>('normal')
-  const [successMsg, setSuccessMsg] = useState<string | null>(null)
+  const toast = useToast()
+  const [announcements, setAnnouncements] = useState<Announcement[]>([])
+  const [departments, setDepartments] = useState<Department[]>([])
+  const [activeTab, setActiveTab] = useState('all')
+  const [isLoading, setIsLoading] = useState(true)
 
-  const handleCreate = (e: React.FormEvent) => {
+  // Modal
+  const [createModalOpen, setCreateModalOpen] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<Announcement | null>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+
+  // Form State
+  const [formData, setFormData] = useState({
+    title: '',
+    content: '',
+    category: 'general' as AnnouncementCategory,
+    priority: 'medium' as AnnouncementPriority,
+    target_role: 'everyone',
+    department_id: '',
+    status: 'published' as 'published' | 'draft' | 'scheduled',
+    expires_at: '',
+    attachment_url: '',
+  })
+
+  const loadData = async () => {
+    setIsLoading(true)
+    try {
+      const [ann, depts] = await Promise.all([
+        announcementService.getAnnouncements(),
+        academicService.getDepartments(),
+      ])
+      setAnnouncements(ann)
+      setDepartments(depts)
+    } catch {
+      toast.error('Failed to load broadcasts')
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadData()
+  }, [])
+
+  const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!title || !content) return
-
-    const newAnn: any = {
-      id: `ann-${Date.now()}`,
-      title,
-      content,
-      category: category,
-      priority: priority === 'urgent' ? 'urgent' : 'medium',
-      target_role: 'all',
-      author_id: 'admin-1',
-      published_at: new Date().toISOString(),
-      created_at: new Date().toISOString(),
-      is_read: false,
-      is_pinned: true,
-      author: {
-        id: 'admin-1',
-        name: 'Office of the Principal',
-        role: 'admin',
-        email: 'admin@campusai.demo',
-        created_at: new Date().toISOString()
-      }
+    if (!formData.title || !formData.content) {
+      toast.error('Title and content are required')
+      return
     }
 
-    setAnnouncements([newAnn, ...announcements])
-    setShowModal(false)
-    setTitle('')
-    setContent('')
-    setSuccessMsg('Campus-wide announcement broadcasted to all portals!')
-    setTimeout(() => setSuccessMsg(null), 4000)
+    setIsSubmitting(true)
+    try {
+      await announcementService.createAnnouncement(formData)
+      toast.success('Broadcast Created', `"${formData.title}" is now published.`)
+      setCreateModalOpen(false)
+      setFormData({
+        title: '',
+        content: '',
+        category: 'general',
+        priority: 'medium',
+        target_role: 'everyone',
+        department_id: '',
+        status: 'published',
+        expires_at: '',
+        attachment_url: '',
+      })
+      await loadData()
+    } catch (err: any) {
+      toast.error('Failed to broadcast notice', err.message)
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
-  const handleDelete = (id: string) => {
-    setAnnouncements(prev => prev.filter(a => a.id !== id))
-    setSuccessMsg('Announcement permanently deleted.')
-    setTimeout(() => setSuccessMsg(null), 3000)
+  const handleDelete = async () => {
+    if (!deleteTarget) return
+    setIsSubmitting(true)
+    try {
+      await announcementService.deleteAnnouncement(deleteTarget.id)
+      toast.success('Broadcast Removed', `"${deleteTarget.title}" has been deleted.`)
+      setDeleteTarget(null)
+      await loadData()
+    } catch (err: any) {
+      toast.error('Failed to delete announcement', err.message)
+    } finally {
+      setIsSubmitting(false)
+    }
   }
+
+  const filteredAnnouncements = announcements.filter((a) => {
+    if (activeTab === 'all') return true
+    if (activeTab === 'urgent') return a.priority === 'urgent' || a.priority === 'high'
+    return a.category === activeTab
+  })
+
+  const priorityBadge = (priority: AnnouncementPriority) => {
+    switch (priority) {
+      case 'urgent':
+        return <span className="mono-pill text-[10px] bg-red-500/10 text-red-500 font-bold border-red-500/30">URGENT</span>
+      case 'high':
+        return <span className="mono-pill text-[10px] bg-amber-500/10 text-amber-500 font-bold border-amber-500/30">HIGH</span>
+      case 'medium':
+        return <span className="mono-pill text-[10px]">MEDIUM</span>
+      default:
+        return <span className="mono-pill text-[10px] text-[var(--text-muted)]">LOW</span>
+    }
+  }
+
+  const columns: Column<Announcement>[] = [
+    {
+      key: 'title',
+      header: 'Notice Title & Details',
+      sortable: true,
+      render: (row) => (
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            {priorityBadge(row.priority)}
+            <span className="mono-pill text-[10px] uppercase font-bold">{row.category}</span>
+          </div>
+          <div className="font-bold text-[var(--text-primary)]">{row.title}</div>
+          <div className="text-xs text-[var(--text-secondary)] line-clamp-1">{row.content}</div>
+        </div>
+      ),
+    },
+    {
+      key: 'published_at',
+      header: 'Published Date',
+      sortable: true,
+      render: (row) => (
+        <span className="font-mono text-xs text-[var(--text-muted)]">
+          {new Date(row.published_at || Date.now()).toLocaleDateString([], {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+          })}
+        </span>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      className: 'text-right',
+      render: (row) => (
+        <button
+          onClick={() => setDeleteTarget(row)}
+          className="p-1.5 text-[var(--text-muted)] hover:text-red-500 rounded-xl transition-colors cursor-pointer"
+        >
+          <Trash2 className="w-4 h-4" />
+        </button>
+      ),
+    },
+  ]
+
+  const tabs = [
+    { id: 'all', label: 'All Notices', count: announcements.length },
+    { id: 'urgent', label: 'Urgent / Priority', icon: ShieldAlert },
+    { id: 'academic', label: 'Academic' },
+    { id: 'examination', label: 'Examinations' },
+    { id: 'placement', label: 'Placements' },
+    { id: 'events', label: 'Campus Events' },
+  ]
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-6 text-left animate-in fade-in duration-200">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Announcement Control Center</h1>
-          <p className="text-xs text-slate-500 mt-1">Master authority to broadcast, update, and revoke notices campus-wide</p>
+          <h1 className="text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
+            Institutional Broadcasts & Circulars
+          </h1>
+          <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+            Broadcast official notifications to students, faculty departments, or placement candidates.
+          </p>
         </div>
-
-        <button
-          onClick={() => setShowModal(true)}
-          className="inline-flex items-center gap-1.5 px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-rose-600/30"
-        >
-          <Plus className="w-4 h-4" />
-          + Create Announcement
-        </button>
+        <Button size="sm" onClick={() => setCreateModalOpen(true)} leftIcon={<Plus className="w-3.5 h-3.5" />}>
+          New Broadcast
+        </Button>
       </div>
 
-      {successMsg && (
-        <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl text-xs font-semibold flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-          {successMsg}
-        </div>
-      )}
+      {/* Tabs */}
+      <Tabs tabs={tabs} activeTab={activeTab} onChange={setActiveTab} />
 
-      <div className="space-y-3">
-        {announcements.map((item) => (
-          <div key={item.id} className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded ${
-                  item.priority === 'urgent' ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-700'
-                }`}>
-                  {item.category}
-                </span>
-                <span className="text-[11px] text-slate-400 font-medium">Author: {item.author?.name}</span>
-              </div>
+      {/* DataTable */}
+      <DataTable
+        columns={columns}
+        data={filteredAnnouncements}
+        searchKey="title"
+        searchPlaceholder="Search notices..."
+        isLoading={isLoading}
+        emptyMessage="No notices published in this category."
+      />
 
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] text-slate-400">{formatDate(item.published_at || item.created_at || new Date().toISOString())}</span>
-                <button
-                  onClick={() => handleDelete(item.id)}
-                  className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg transition-colors"
-                  title="Delete announcement"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
+      {/* CREATE MODAL */}
+      <Modal
+        isOpen={createModalOpen}
+        onClose={() => setCreateModalOpen(false)}
+        title="Broadcast Institutional Circular"
+        subtitle="Deliver notification across target academic groups"
+        maxWidth="lg"
+      >
+        <form onSubmit={handleCreate} className="space-y-4">
+          <Input
+            label="Notice Title"
+            required
+            placeholder="e.g. End-Semester Examination Schedule — Spring 2025"
+            value={formData.title}
+            onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+          />
 
-            <div>
-              <h3 className="text-sm font-bold text-slate-900">{item.title}</h3>
-              <p className="text-xs text-slate-600 mt-1 leading-relaxed">{item.content}</p>
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Select
+              label="Category"
+              required
+              value={formData.category}
+              onChange={(e) => setFormData({ ...formData, category: e.target.value as AnnouncementCategory })}
+            >
+              <option value="general">General Campus Notice</option>
+              <option value="academic">Academic / Timetable</option>
+              <option value="examination">Examination & Results</option>
+              <option value="placement">Placements & Drives</option>
+              <option value="events">Campus Events & Fests</option>
+              <option value="emergency">Emergency / Alert</option>
+            </Select>
+
+            <Select
+              label="Priority Level"
+              required
+              value={formData.priority}
+              onChange={(e) => setFormData({ ...formData, priority: e.target.value as AnnouncementPriority })}
+            >
+              <option value="low">Low Priority</option>
+              <option value="medium">Medium (Standard)</option>
+              <option value="high">High Priority</option>
+              <option value="urgent">Urgent / Critical</option>
+            </Select>
           </div>
-        ))}
-      </div>
 
-      {/* Modal */}
-      {showModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-5 shadow-2xl border border-slate-100">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">Broadcast Campus Circular</h3>
-              <button onClick={() => setShowModal(false)} className="p-1 text-slate-400 hover:text-slate-600">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Select
+              label="Target Audience"
+              value={formData.target_role}
+              onChange={(e) => setFormData({ ...formData, target_role: e.target.value })}
+            >
+              <option value="everyone">Entire Campus (All Users)</option>
+              <option value="student">All Students</option>
+              <option value="faculty">Faculty Members Only</option>
+              <option value="placement_officer">Placement Officers Only</option>
+            </Select>
 
-            <form onSubmit={handleCreate} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Circular Title</label>
-                <input
-                  type="text"
-                  required
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g. Mandatory College Holiday Notice"
-                  className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Category</label>
-                <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                >
-                  <option value="general">General Campus Notice</option>
-                  <option value="academic">Academic Affairs</option>
-                  <option value="placement">Placement Cell</option>
-                  <option value="urgent">Urgent Warning</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Notice Body</label>
-                <textarea
-                  rows={4}
-                  required
-                  value={content}
-                  onChange={(e) => setContent(e.target.value)}
-                  placeholder="Official notification text..."
-                  className="w-full p-3 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                />
-              </div>
-
-              <div className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  id="urgentNotice"
-                  checked={priority === 'urgent'}
-                  onChange={(e) => setPriority(e.target.checked ? 'urgent' : 'normal')}
-                  className="rounded text-rose-600"
-                />
-                <label htmlFor="urgentNotice" className="text-xs font-medium text-slate-700">Flag as High Priority / Urgent Alert</label>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowModal(false)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 rounded-xl shadow-md shadow-rose-600/30"
-                >
-                  Broadcast Circular
-                </button>
-              </div>
-            </form>
+            <Select
+              label="Specific Department (Optional)"
+              value={formData.department_id}
+              onChange={(e) => setFormData({ ...formData, department_id: e.target.value })}
+            >
+              <option value="">All Departments</option>
+              {departments.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name} ({d.code})
+                </option>
+              ))}
+            </Select>
           </div>
-        </div>
-      )}
+
+          <Textarea
+            label="Circular Body / Announcement Details"
+            required
+            rows={4}
+            placeholder="Enter detailed notice content, instructions, and deadlines..."
+            value={formData.content}
+            onChange={(e) => setFormData({ ...formData, content: e.target.value })}
+          />
+
+          <Input
+            label="Attachment / Reference URL (Optional)"
+            placeholder="https://drive.google.com/... or document link"
+            value={formData.attachment_url}
+            onChange={(e) => setFormData({ ...formData, attachment_url: e.target.value })}
+          />
+
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--border-subtle)]">
+            <Button variant="secondary" size="sm" onClick={() => setCreateModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" isLoading={isSubmitting} leftIcon={<Send className="w-3.5 h-3.5" />}>
+              Publish Broadcast
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* DELETE CONFIRM */}
+      <ConfirmDialog
+        isOpen={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleDelete}
+        title="Delete Announcement"
+        message={`Are you sure you want to permanently remove "${deleteTarget?.title}"?`}
+        isLoading={isSubmitting}
+      />
     </div>
   )
 }

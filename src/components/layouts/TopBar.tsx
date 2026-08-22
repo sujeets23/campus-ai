@@ -60,34 +60,30 @@ export function TopBar() {
 
   // Live search results
   const searchResults = searchQuery.length > 1 ? [
-    ...announcements.filter(a => a.title.toLowerCase().includes(searchQuery.toLowerCase())).slice(0, 2).map(a => ({ type: 'Announcement', title: a.title, to: '/announcements' })),
-    ...assignments.filter(a => a.title.toLowerCase().includes(searchQuery.toLowerCase())).slice(0, 2).map(a => ({ type: 'Assignment', title: a.title, to: '/assignments' })),
-    ...events.filter(e => e.title.toLowerCase().includes(searchQuery.toLowerCase())).slice(0, 2).map(e => ({ type: 'Event', title: e.title, to: '/events' })),
+    ...announcements.filter(a => a.title.toLowerCase().includes(searchQuery.toLowerCase())).slice(0, 2).map(a => ({ type: 'Announcement', title: a.title, to: '/student/announcements' })),
+    ...assignments.filter(a => a.title.toLowerCase().includes(searchQuery.toLowerCase())).slice(0, 2).map(a => ({ type: 'Assignment', title: a.title, to: '/student/assignments' })),
+    ...events.filter(e => e.title.toLowerCase().includes(searchQuery.toLowerCase())).slice(0, 2).map(e => ({ type: 'Event', title: e.title, to: '/student/events' })),
   ] : []
-
-  const avatarBg = ['bg-indigo-100 text-indigo-700', 'bg-emerald-100 text-emerald-700', 'bg-rose-100 text-rose-700', 'bg-amber-100 text-amber-700']
-  const roleIndex = ['student', 'faculty', 'admin', 'placement_officer'].indexOf(role ?? '')
-  const avatarClass = avatarBg[roleIndex] ?? avatarBg[0]
 
   return (
     <>
-      <header className="h-16 bg-white border-b border-gray-100 flex items-center px-4 sm:px-6 gap-4 flex-shrink-0 sticky top-0 z-30">
+      <header className="h-16 bg-[var(--bg-card)] border-b border-[var(--border-subtle)] flex items-center px-4 sm:px-6 gap-4 flex-shrink-0 sticky top-0 z-30">
         {/* Mobile logo */}
         <div className="lg:hidden flex items-center gap-2 mr-2">
-          <div className="w-7 h-7 bg-indigo-600 rounded-lg flex items-center justify-center">
-            <GraduationCap className="w-4 h-4 text-white" />
+          <div className="w-7 h-7 bg-black text-white dark:bg-white dark:text-black rounded-lg flex items-center justify-center">
+            <GraduationCap className="w-4 h-4" />
           </div>
         </div>
 
         {/* Search bar */}
         <button
           onClick={() => setShowSearch(true)}
-          className="flex-1 max-w-md flex items-center gap-2 px-3 py-2 rounded-lg bg-gray-50 border border-gray-200 text-sm text-gray-400 hover:bg-gray-100 transition-colors text-left"
+          className="flex-1 max-w-md flex items-center gap-2 px-3 py-2 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-strong)] text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors text-left"
         >
           <Search className="w-4 h-4 flex-shrink-0" />
           <span className="hidden sm:block">Search anything...</span>
           <span className="sm:hidden">Search</span>
-          <kbd className="hidden sm:flex ml-auto items-center gap-1 text-xs bg-white border border-gray-200 rounded px-1.5 py-0.5 text-gray-400">
+          <kbd className="hidden sm:flex ml-auto items-center gap-1 text-[10px] font-mono bg-[var(--bg-card)] border border-[var(--border-subtle)] rounded px-1.5 py-0.5 text-[var(--text-muted)]">
             <span>⌘</span><span>K</span>
           </kbd>
         </button>
@@ -97,54 +93,54 @@ export function TopBar() {
           <div className="relative" ref={notifRef}>
             <button
               onClick={() => setShowNotifications(!showNotifications)}
-              className="relative w-9 h-9 flex items-center justify-center rounded-lg hover:bg-gray-50 transition-colors"
+              className="relative w-9 h-9 flex items-center justify-center rounded-xl hover:bg-[var(--bg-card-hover)] text-[var(--text-primary)] transition-colors"
             >
-              <Bell className="w-4.5 h-4.5 text-gray-600" />
+              <Bell className="w-4.5 h-4.5" />
               {unreadCount > 0 && (
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full" />
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-current rounded-full" />
               )}
             </button>
 
             {showNotifications && (
-              <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-xl border border-gray-200 shadow-lg z-50 overflow-hidden">
-                <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
-                  <h3 className="font-semibold text-gray-900 text-sm">Notifications</h3>
+              <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-[var(--bg-card)] rounded-2xl border border-[var(--border-strong)] shadow-2xl z-50 overflow-hidden">
+                <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-subtle)]">
+                  <h3 className="font-bold text-[var(--text-primary)] text-xs">Notifications</h3>
                   {unreadCount > 0 && (
-                    <span className="text-xs font-medium text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full">
+                    <span className="mono-pill text-[10px]">
                       {unreadCount} new
                     </span>
                   )}
                 </div>
                 <div className="max-h-80 overflow-y-auto custom-scrollbar">
                   {notifications.length === 0 ? (
-                    <p className="text-center text-sm text-gray-500 py-8">No notifications</p>
+                    <p className="text-center text-xs text-[var(--text-muted)] py-8">No notifications</p>
                   ) : (
                     notifications.slice(0, 6).map((notif) => (
                       <div
                         key={notif.id}
                         className={cn(
-                          'px-4 py-3 hover:bg-gray-50 transition-colors border-b border-gray-50 cursor-pointer',
-                          !notif.read_at && 'bg-indigo-50/30'
+                          'px-4 py-3 hover:bg-[var(--bg-card-hover)] transition-colors border-b border-[var(--border-subtle)] cursor-pointer',
+                          !notif.read_at && 'bg-[var(--bg-card-muted)]'
                         )}
                       >
                         <div className="flex items-start gap-2">
                           {!notif.read_at && (
-                            <div className="w-2 h-2 bg-indigo-500 rounded-full mt-1.5 flex-shrink-0" />
+                            <div className="w-2 h-2 bg-[var(--text-primary)] rounded-full mt-1.5 flex-shrink-0" />
                           )}
                           <div className={cn(!notif.read_at ? '' : 'pl-4')}>
-                            <p className="text-sm font-medium text-gray-900">{notif.title}</p>
-                            <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">{notif.body}</p>
-                            <p className="text-xs text-gray-400 mt-1">{formatDateTime(notif.created_at)}</p>
+                            <p className="text-xs font-bold text-[var(--text-primary)]">{notif.title}</p>
+                            <p className="text-[11px] text-[var(--text-secondary)] mt-0.5 line-clamp-2">{notif.body}</p>
+                            <p className="text-[10px] text-[var(--text-muted)] font-mono mt-1">{formatDateTime(notif.created_at)}</p>
                           </div>
                         </div>
                       </div>
                     ))
                   )}
                 </div>
-                <div className="px-4 py-2 border-t border-gray-100">
+                <div className="px-4 py-2 border-t border-[var(--border-subtle)]">
                   <Link
-                    to="/notifications"
-                    className="text-xs text-indigo-600 hover:text-indigo-700 font-medium"
+                    to="/student/notifications"
+                    className="text-xs text-[var(--text-primary)] hover:underline font-bold"
                     onClick={() => setShowNotifications(false)}
                   >
                     View all notifications →
@@ -158,42 +154,24 @@ export function TopBar() {
           <div className="relative" ref={profileRef}>
             <button
               onClick={() => setShowProfile(!showProfile)}
-              className={cn(
-                'w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold transition-all',
-                'ring-2 ring-offset-1 ring-transparent hover:ring-indigo-300',
-                avatarClass
-              )}
+              className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold bg-black text-white dark:bg-white dark:text-black border border-[var(--border-strong)] transition-all cursor-pointer"
             >
-              {getInitials(user?.profile.name ?? 'U')}
+              {getInitials(user?.profile?.name ?? 'U')}
             </button>
 
             {showProfile && (
-              <div className="absolute right-0 mt-2 w-56 bg-white rounded-xl border border-gray-200 shadow-lg z-50 overflow-hidden">
-                <div className="px-4 py-3 border-b border-gray-100">
-                  <p className="text-sm font-semibold text-gray-900">{user?.profile.name}</p>
-                  <p className="text-xs text-gray-500">{user?.profile.email}</p>
-                  <p className="text-xs text-gray-400 mt-0.5 capitalize">{role?.replace('_', ' ')}</p>
+              <div className="absolute right-0 mt-2 w-56 bg-[var(--bg-card)] rounded-2xl border border-[var(--border-strong)] shadow-2xl z-50 overflow-hidden">
+                <div className="px-4 py-3 border-b border-[var(--border-subtle)]">
+                  <p className="text-xs font-bold text-[var(--text-primary)]">{user?.profile?.name}</p>
+                  <p className="text-[10px] text-[var(--text-muted)] font-mono">{user?.profile?.email}</p>
+                  <p className="text-[10px] text-[var(--text-secondary)] mt-0.5 capitalize font-mono">{role?.replace('_', ' ')}</p>
                 </div>
-                <div className="p-1">
-                  <Link
-                    to="/profile"
-                    onClick={() => setShowProfile(false)}
-                    className="flex items-center gap-2 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded-lg transition-colors"
-                  >
-                    <User className="w-4 h-4" /> Profile
-                  </Link>
-                  <Link
-                    to="/settings"
-                    onClick={() => setShowProfile(false)}
-                    className="flex items-center gap-2 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded-lg transition-colors"
-                  >
-                    <Settings className="w-4 h-4" /> Settings
-                  </Link>
+                <div className="p-1 space-y-0.5">
                   <button
                     onClick={handleLogout}
-                    className="w-full flex items-center gap-2 px-3 py-2 text-sm text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                    className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-card-muted)] hover:text-red-500 rounded-xl transition-colors cursor-pointer"
                   >
-                    <LogOut className="w-4 h-4" /> Logout
+                    <LogOut className="w-3.5 h-3.5" /> Logout
                   </button>
                 </div>
               </div>
@@ -204,52 +182,51 @@ export function TopBar() {
 
       {/* Global search modal */}
       {showSearch && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-start justify-center pt-[15vh]" onClick={() => setShowSearch(false)}>
-          <div className="w-full max-w-xl mx-4 bg-white rounded-xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center gap-3 px-4 py-3 border-b border-gray-100">
-              <Search className="w-4 h-4 text-gray-400 flex-shrink-0" />
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-start justify-center pt-[15vh]" onClick={() => setShowSearch(false)}>
+          <div className="w-full max-w-xl mx-4 bg-[var(--bg-card)] rounded-3xl border border-[var(--border-strong)] shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border-subtle)]">
+              <Search className="w-4 h-4 text-[var(--text-muted)] flex-shrink-0" />
               <input
                 autoFocus
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search announcements, assignments, events..."
-                className="flex-1 text-sm text-gray-900 outline-none placeholder-gray-400"
+                className="flex-1 text-xs text-[var(--text-primary)] outline-none bg-transparent placeholder:text-[var(--text-muted)]"
               />
-              <button onClick={() => setShowSearch(false)} className="text-gray-400 hover:text-gray-600">
+              <button onClick={() => setShowSearch(false)} className="text-[var(--text-muted)] hover:text-[var(--text-primary)]">
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div className="max-h-64 overflow-y-auto custom-scrollbar">
               {searchQuery.length > 1 && searchResults.length === 0 && (
-                <p className="text-sm text-gray-500 text-center py-8">No results for "{searchQuery}"</p>
+                <p className="text-xs text-[var(--text-muted)] text-center py-8">No results for "{searchQuery}"</p>
               )}
               {searchResults.map((result, i) => (
                 <Link
                   key={i}
                   to={result.to}
                   onClick={() => { setShowSearch(false); setSearchQuery('') }}
-                  className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 transition-colors"
+                  className="flex items-center gap-3 px-4 py-3 hover:bg-[var(--bg-card-hover)] transition-colors border-b border-[var(--border-subtle)] last:border-0"
                 >
-                  <span className="text-xs font-medium text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded">{result.type}</span>
-                  <span className="text-sm text-gray-700 truncate">{result.title}</span>
+                  <span className="mono-pill text-[10px]">{result.type}</span>
+                  <span className="text-xs text-[var(--text-primary)] font-medium truncate">{result.title}</span>
                 </Link>
               ))}
               {searchQuery.length <= 1 && (
-                <div className="px-4 py-6 space-y-2">
-                  <p className="text-xs font-medium text-gray-400 mb-3">Quick navigation</p>
+                <div className="px-4 py-4 space-y-2">
+                  <p className="text-[10px] font-mono uppercase text-[var(--text-muted)] mb-2">Quick navigation</p>
                   {[
-                    { label: 'Dashboard', to: '/dashboard' },
-                    { label: 'CampusAI Assistant', to: '/ai' },
-                    { label: 'Announcements', to: '/announcements' },
-                    { label: 'Assignments', to: '/assignments' },
-                    { label: 'Placements', to: '/placements' },
+                    { label: 'Student Dashboard', to: '/student/dashboard' },
+                    { label: 'Faculty Dashboard', to: '/faculty/dashboard' },
+                    { label: 'Admin Console', to: '/admin/dashboard' },
+                    { label: 'Placement Portal', to: '/placement/dashboard' },
                   ].map((link) => (
                     <Link
                       key={link.to}
                       to={link.to}
                       onClick={() => setShowSearch(false)}
-                      className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-gray-700 hover:bg-gray-50 transition-colors"
+                      className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card-hover)] transition-colors"
                     >
                       <span>→</span>
                       <span>{link.label}</span>

@@ -55,16 +55,13 @@ export interface PlacementOfficer {
   profile: Profile
 }
 
-// ============================================================
-// Academic Types
-// ============================================================
-
 export interface Department {
   id: string
   name: string
   code: string
   hod_id?: string
   description?: string
+  created_at?: string
 }
 
 export interface Course {
@@ -72,19 +69,26 @@ export interface Course {
   name: string
   code: string
   department_id: string
-  duration_years: number
-  total_semesters: number
+  duration_years?: number
+  duration?: string
+  total_semesters?: number
+  description?: string
+  department?: Department
+  created_at?: string
 }
 
 export interface Subject {
   id: string
   name: string
   code: string
-  department_id: string
-  course_id: string
-  semester: number
+  department_id?: string
+  course_id?: string
+  semester?: number
   credits: number
   subject_type: 'theory' | 'lab' | 'elective'
+  department?: Department
+  course?: Course
+  created_at?: string
 }
 
 export interface TimetableEntry {
@@ -92,12 +96,157 @@ export interface TimetableEntry {
   subject_id: string
   faculty_id: string
   section: string
-  day_of_week: number // 1=Monday ... 6=Saturday
+  day_of_week: number
   start_time: string
   end_time: string
   room: string
   subject?: Subject
   faculty?: Faculty
+}
+
+export interface AcademicYear {
+  id: string
+  year_name: string
+  start_date: string
+  end_date: string
+  is_current: boolean
+  status: 'active' | 'inactive' | 'archived'
+  created_at?: string
+}
+
+export interface Semester {
+  id: string
+  name: string
+  year: number
+  semester_number: number
+  start_date?: string
+  end_date?: string
+  status: 'active' | 'completed' | 'upcoming'
+}
+
+export interface Section {
+  id: string
+  name: string
+  course_id: string
+  semester_id: string
+  department_id: string
+  academic_year: string
+  course?: Course
+  department?: Department
+  semester?: Semester
+}
+
+export interface FacultySubjectAssignment {
+  id: string
+  faculty_id: string
+  subject_id: string
+  section_id: string
+  academic_year: string
+  faculty?: Faculty
+  subject?: Subject
+  section?: Section
+}
+
+export interface Assessment {
+  id: string
+  name: string
+  type: 'internal' | 'quiz' | 'practical' | 'midterm' | 'final' | 'other'
+  course_id?: string
+  semester_id?: string
+  section_id?: string
+  subject_id: string
+  faculty_id: string
+  assessment_date: string
+  max_marks: number
+  instructions?: string
+  status: 'draft' | 'published' | 'closed'
+  created_at?: string
+  subject?: Subject
+  faculty?: Faculty
+  section?: Section
+}
+
+export interface AssessmentMark {
+  id: string
+  assessment_id: string
+  student_id: string
+  marks_obtained: number
+  remarks?: string
+  graded_by?: string
+  student?: Student
+  assessment?: Assessment
+}
+
+export interface StudyMaterial {
+  id: string
+  title: string
+  description?: string
+  subject_id: string
+  faculty_id: string
+  section_id?: string
+  topic?: string
+  content_type: 'pdf' | 'doc' | 'ppt' | 'xls' | 'image' | 'video_link' | 'link' | 'notes'
+  file_url?: string
+  external_link?: string
+  visibility: 'class' | 'department' | 'public' | 'private'
+  published_at: string
+  created_at?: string
+  subject?: Subject
+  faculty?: Faculty
+}
+
+export interface LessonPlan {
+  id: string
+  subject_id: string
+  faculty_id: string
+  section_id: string
+  unit: string
+  topic: string
+  planned_date?: string
+  completed_date?: string
+  status: 'planned' | 'in_progress' | 'completed'
+  notes?: string
+  reference_material?: string
+  subject?: Subject
+}
+
+export interface FacultyRemark {
+  id: string
+  student_id: string
+  faculty_id: string
+  subject_id?: string
+  category: 'academic' | 'attendance' | 'discipline' | 'performance' | 'general'
+  remark: string
+  is_private: boolean
+  created_at: string
+  faculty?: Faculty
+  student?: Student
+}
+
+export interface AuditLog {
+  id: string
+  user_id?: string
+  action: string
+  entity_type: string
+  entity_id?: string
+  metadata?: Record<string, any>
+  created_at: string
+  user?: Profile
+}
+
+export interface FacultyClass {
+  id: string
+  subject_id: string
+  subject_name: string
+  subject_code: string
+  course_name: string
+  semester_number: number
+  section_name: string
+  department_name: string
+  academic_year: string
+  student_count: number
+  credits: number
+  subject_type: 'theory' | 'lab' | 'elective'
 }
 
 // ============================================================
@@ -164,6 +313,7 @@ export interface AssignmentSubmission {
   feedback?: string
   status: AssignmentStatus
   assignment?: Assignment
+  student?: Student
 }
 
 // ============================================================

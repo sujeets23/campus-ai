@@ -45,10 +45,7 @@ export function getAttendanceStatus(percentage: number): 'safe' | 'warning' | 'c
 }
 
 export function getAttendanceColor(percentage: number): string {
-  const status = getAttendanceStatus(percentage)
-  if (status === 'safe') return 'text-green-600'
-  if (status === 'warning') return 'text-amber-600'
-  return 'text-red-600'
+  return 'text-[var(--text-primary)]'
 }
 
 export function truncate(str: string, length: number): string {
